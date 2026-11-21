@@ -308,7 +308,10 @@ function renderThemeToggleIcon(theme){
    declares for --accent — changing the palette in CSS alone does nothing until this
    list changes too. "Academic Indigo" is the default; a saved preset that no longer
    exists falls through to it. */
+/* The first entry is the default, and it is the theme's own colour - picking an accent
+   should be able to return you to the way the app ships. */
 const ACCENT_PRESETS={
+  violet:{name:"Neon Violet",dark:{accent:"#a06bff",accent2:"#9b78ec"},light:{accent:"#6a37c9",accent2:"#4f27a0"},grad:"linear-gradient(135deg,#110f1a 0%,#1f1930 55%,#6b3bc4 100%)",glow:"#1f1930"},
   indigo:{name:"Academic Indigo",dark:{accent:"#8c9bf5",accent2:"#e3b65c"},light:{accent:"#4350c4",accent2:"#9a7016"},grad:"linear-gradient(135deg,#121a3d 0%,#27306b 55%,#9a7a3a 100%)",glow:"#27306b"},
   slate:{name:"Graphite",dark:{accent:"#7d8aa6",accent2:"#c0a267"},light:{accent:"#4a5570",accent2:"#8a7232"},grad:"linear-gradient(135deg,#141822 0%,#2b3345 55%,#8a7232 100%)",glow:"#2b3345"},
   amber:{name:"Amber Night",dark:{accent:"#e9a73e",accent2:"#d2694c"},light:{accent:"#a8641a",accent2:"#b04a2c"},grad:"linear-gradient(135deg,#0f1622 0%,#1d2b3f 55%,#b4603c 100%)",glow:"#b4603c"},
@@ -316,7 +319,7 @@ const ACCENT_PRESETS={
   crimson:{name:"Crimson Ember",dark:{accent:"#c15a6e",accent2:"#d98a4f"},light:{accent:"#a83f52",accent2:"#a5673f"},grad:"linear-gradient(135deg,#2a1114 0%,#5e2a35 55%,#a5673f 100%)",glow:"#5e2a35"}
 };
 function applyAccent(){
-  const preset=ACCENT_PRESETS[state.profile.accent]||ACCENT_PRESETS.indigo;
+  const preset=ACCENT_PRESETS[state.profile.accent]||ACCENT_PRESETS.violet;
   const theme=document.documentElement.dataset.theme==="light"?"light":"dark",tone=preset[theme];
   const root=document.documentElement.style;
   root.setProperty("--accent",tone.accent);
@@ -3446,7 +3449,7 @@ function renderTermRing(){
 }
 function renderAccentSwatches(){
   const el=$("#accentSwatches");if(!el)return;
-  const current=state.profile.accent||"indigo";
+  const current=state.profile.accent||"violet";
   el.innerHTML=Object.entries(ACCENT_PRESETS).map(([key,preset])=>
     `<button type="button" class="accent-swatch ${key===current?"active":""}" data-accent="${key}" style="--swatch:${preset.dark.accent}" aria-label="${esc(preset.name)}" title="${esc(preset.name)}"></button>`
   ).join("");
@@ -3729,7 +3732,7 @@ function bind(){
   $("#profileThemeSeg")?.addEventListener("click",e=>{const b=e.target.closest("[data-value]");if(!b)return;setSegValue("#profileThemeSeg",b.dataset.value)});
   $("#themeToggle").addEventListener("click",()=>{document.documentElement.classList.add("theme-transition");state.profile.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";save(KEYS.profile,state.profile);applyTheme();renderProfile();setTimeout(()=>document.documentElement.classList.remove("theme-transition"),320)});
   $("#accentSwatches")?.addEventListener("click",e=>{const b=e.target.closest("[data-accent]");if(!b)return;state.profile.accent=b.dataset.accent;save(KEYS.profile,state.profile);applyAccent();renderAccentSwatches();const picked=$(`.accent-swatch[data-accent="${b.dataset.accent}"]`);if(picked){picked.classList.remove("just-picked");void picked.offsetWidth;picked.classList.add("just-picked")}});
-  $("#resetAccentButton")?.addEventListener("click",()=>{state.profile.accent="indigo";save(KEYS.profile,state.profile);applyAccent();renderAccentSwatches();const picked=$('.accent-swatch[data-accent="indigo"]');if(picked){picked.classList.remove("just-picked");void picked.offsetWidth;picked.classList.add("just-picked")}});
+  $("#resetAccentButton")?.addEventListener("click",()=>{state.profile.accent="violet";save(KEYS.profile,state.profile);applyAccent();renderAccentSwatches();const picked=$('.accent-swatch[data-accent="indigo"]');if(picked){picked.classList.remove("just-picked");void picked.offsetWidth;picked.classList.add("just-picked")}});
   $("#timelinePrevDay")?.addEventListener("click",()=>setTimelineOffset((state.timelineOffset||0)-1,"backward"));
   $("#timelineNextDay")?.addEventListener("click",()=>setTimelineOffset((state.timelineOffset||0)+1,"forward"));
   bindSwipeGesture($("#focusPanel"),direction=>{
@@ -3914,7 +3917,7 @@ async function init(){
   setInterval(updateTopbarClock,15000);
   setInterval(()=>{renderHome();renderBuses()},30000);
   requestAnimationFrame(playCardEntrance);
-  if("serviceWorker"in navigator)navigator.serviceWorker.register("service-worker.js?v=20260928-nova216",{updateViaCache:"none"}).catch(console.error)
+  if("serviceWorker"in navigator)navigator.serviceWorker.register("service-worker.js?v=20260928-nova217",{updateViaCache:"none"}).catch(console.error)
 }
 document.addEventListener("DOMContentLoaded",init);
 })();

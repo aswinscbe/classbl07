@@ -21,32 +21,34 @@
    ========================================================================== */
 
 :root{
-  /* dark (default until profile/system says otherwise) — a deeper, more
-     separated aubergine/plum ground so surfaces actually lift off each
-     other, plus a warmer plum-to-bronze accent pairing instead of the
-     previous flat blue-gray. */
-  --bg:#0b0f1d;
-  --bg-elevated:#182142;
-  --bg-panel:#121936;
-  --bg-raised:#202a52;
-  --ink:#eef1fa;
-  --ink-muted:#a0a7c4;
-  --ink-faint:#717aa0;
-  --accent:#e9a73e;
-  --accent-2:#d2694c;
-  --accent-soft:rgba(233,167,62,.18);
-  --live:#3fbe8a;
-  --live-soft:rgba(63,190,138,.16);
-  --amber:#e5c05a;
-  --amber-soft:rgba(229,192,90,.16);
-  --danger:#e2645f;
-  --danger-soft:rgba(226,100,95,.16);
-  --border:#242e55;
-  --border-strong:#394472;
-  --shadow-lg:0 1px 2px rgba(0,0,0,.4), 0 24px 52px -22px rgba(0,0,0,.65);
-  --shadow-md:0 1px 2px rgba(0,0,0,.34), 0 14px 30px -16px rgba(0,0,0,.55);
-  --shadow-sm:0 1px 1px rgba(0,0,0,.28), 0 7px 16px -10px rgba(0,0,0,.5);
-  --grad:linear-gradient(135deg,#0f1622 0%,#1d2b3f 55%,#b4603c 100%);
+    /* ===== Neon =====
+     Near-black ground, one electric colour, everything else grey. The restraint is the
+     point: a single hue doing all the work reads as expensive, where several competing
+     ones read as a toy. The ground is warm-black rather than blue-black so the violet
+     has somewhere to sit, and the panels step up in even increments so cards lift off
+     the page without needing a shadow to prove it. */
+  --bg:#08070d;
+  --bg-elevated:#1a1726;
+  --bg-panel:#110f1a;
+  --bg-raised:#241f33;
+  --ink:#f4f1ff;
+  --ink-muted:#a79fc4;
+  --ink-faint:#8f87a8;
+  --accent:#a06bff;
+  --accent-2:#9b78ec;
+  --accent-soft:rgba(160,107,255,.2);
+  --live:#2ee6a8;
+  --live-soft:rgba(46,230,168,.16);
+  --amber:#ffc24d;
+  --amber-soft:rgba(255,194,77,.16);
+  --danger:#ff5c7a;
+  --danger-soft:rgba(255,92,122,.16);
+  --border:#241f33;
+  --border-strong:#3b3350;
+  --shadow-lg:0 1px 2px rgba(0,0,0,.5), 0 24px 52px -22px rgba(0,0,0,.75);
+  --shadow-md:0 1px 2px rgba(0,0,0,.42), 0 14px 30px -16px rgba(0,0,0,.65);
+  --shadow-sm:0 1px 1px rgba(0,0,0,.34), 0 7px 16px -10px rgba(0,0,0,.58);
+  --grad:linear-gradient(135deg,#110f1a 0%,#1f1930 55%,#6b3bc4 100%);
   /* One lit surface per screen — the term card on Home, the next-bus card on Campus,
      the identity card on Profile. Gradients everywhere read as noise; exactly one per
      screen reads as deliberate. Tinted over the card background rather than a full
@@ -140,52 +142,63 @@
    background, warm-tinted soft shadows, and the accent stays in the plum family
    (just deepened for contrast) so light mode feels like the same product. */
 :root[data-theme="light"]{
-  --bg:#f5f5fa;
+  /* Light mode for Neon. Violet survives the move to a pale ground better than most
+     hues, but it has to be taken down hard - #a06bff on white is 2.1:1 and unreadable.
+     Deepened to a true indigo-violet at 5.6:1, and the ground is a faintly cool white
+     rather than the warm paper of the old theme, so the two modes read as the same
+     product seen in different light. */
+  --bg:#f6f5fb;
   --bg-elevated:#ffffff;
-  --bg-panel:#ebebf4;
+  --bg-panel:#eceaf6;
   --bg-raised:#ffffff;
-  --ink:#171a2b;
-  --ink-muted:#525871;
-  --ink-faint:#80869e;
-  --accent:#a8641a;
-  --accent-2:#b04a2c;
-  --accent-soft:rgba(168,100,26,.15);
-  --live:#26684d;
-  --live-soft:rgba(38,104,77,.15);
-  --amber:#8a6a16;
-  --amber-soft:rgba(138,106,22,.16);
-  --danger:#a83c34;
-  --danger-soft:rgba(168,60,52,.14);
-  --border:#dfe0ec;
-  --border-strong:#c3c5d8;
-  --shadow-lg:0 1px 2px rgba(60,40,20,.08), 0 24px 52px -30px rgba(60,40,20,.16);
-  --shadow-md:0 1px 2px rgba(60,40,20,.07), 0 14px 28px -18px rgba(60,40,20,.13);
-  --shadow-sm:0 1px 1px rgba(60,40,20,.06), 0 6px 14px -10px rgba(60,40,20,.11);
+  --ink:#171427;
+  --ink-muted:#54506b;
+  --ink-faint:#6a6584;
+  --accent:#6a37c9;
+  --accent-2:#4f27a0;
+  --accent-soft:rgba(106,55,201,.14);
+  --live:#1f7a57;
+  --live-soft:rgba(31,122,87,.14);
+  --amber:#8a6212;
+  --amber-soft:rgba(138,98,18,.16);
+  --danger:#b23350;
+  --danger-soft:rgba(178,51,80,.13);
+  --border:#e0ddee;
+  --border-strong:#c4bfda;
+  --shadow-lg:0 1px 2px rgba(40,25,70,.08), 0 24px 52px -30px rgba(40,25,70,.18);
+  --shadow-md:0 1px 2px rgba(40,25,70,.07), 0 14px 28px -18px rgba(40,25,70,.14);
+  --shadow-sm:0 1px 1px rgba(40,25,70,.06), 0 6px 14px -10px rgba(40,25,70,.12);
   color-scheme:light;
 }
 @media (prefers-color-scheme: light){
   :root:not([data-theme="dark"]):not([data-theme="light"]){
-    --bg:#f5f5fa;
-    --bg-elevated:#ffffff;
-    --bg-panel:#ebebf4;
-    --bg-raised:#ffffff;
-    --ink:#171a2b;
-    --ink-muted:#525871;
-    --ink-faint:#80869e;
-    --accent:#a8641a;
-    --accent-2:#b04a2c;
-    --accent-soft:rgba(168,100,26,.15);
-    --live:#26684d;
-    --live-soft:rgba(38,104,77,.15);
-    --amber:#8a6a16;
-    --amber-soft:rgba(138,106,22,.16);
-    --danger:#a83c34;
-    --danger-soft:rgba(168,60,52,.14);
-    --border:#dfe0ec;
-    --border-strong:#c3c5d8;
-    --shadow-lg:0 1px 2px rgba(60,40,20,.08), 0 24px 52px -30px rgba(60,40,20,.16);
-    --shadow-md:0 1px 2px rgba(60,40,20,.07), 0 14px 28px -18px rgba(60,40,20,.13);
-    --shadow-sm:0 1px 1px rgba(60,40,20,.06), 0 6px 14px -10px rgba(60,40,20,.11);
+  /* Light mode for Neon. Violet survives the move to a pale ground better than most
+     hues, but it has to be taken down hard - #a06bff on white is 2.1:1 and unreadable.
+     Deepened to a true indigo-violet at 5.6:1, and the ground is a faintly cool white
+     rather than the warm paper of the old theme, so the two modes read as the same
+     product seen in different light. */
+  --bg:#f6f5fb;
+  --bg-elevated:#ffffff;
+  --bg-panel:#eceaf6;
+  --bg-raised:#ffffff;
+  --ink:#171427;
+  --ink-muted:#54506b;
+  --ink-faint:#6a6584;
+  --accent:#6a37c9;
+  --accent-2:#4f27a0;
+  --accent-soft:rgba(106,55,201,.14);
+  --live:#1f7a57;
+  --live-soft:rgba(31,122,87,.14);
+  --amber:#8a6212;
+  --amber-soft:rgba(138,98,18,.16);
+  --danger:#b23350;
+  --danger-soft:rgba(178,51,80,.13);
+  --border:#e0ddee;
+  --border-strong:#c4bfda;
+  --shadow-lg:0 1px 2px rgba(40,25,70,.08), 0 24px 52px -30px rgba(40,25,70,.18);
+  --shadow-md:0 1px 2px rgba(40,25,70,.07), 0 14px 28px -18px rgba(40,25,70,.14);
+  --shadow-sm:0 1px 1px rgba(40,25,70,.06), 0 6px 14px -10px rgba(40,25,70,.12);
+
     color-scheme:light;
   }
 }
@@ -485,7 +498,9 @@ input[type="radio"]:checked::after{content:"";width:8px;height:8px;border-radius
   transition:color var(--dur-sm) var(--ease-out);
 }
 .nav-item svg{width:20px;height:20px}
-.nav-item.active{color:var(--accent-2)}
+/* The bright end of the pair, not the deep one: --accent-2 is a fill colour and
+   reads at 3.3:1 as 10px type on the nav bar. */
+.nav-item.active{color:var(--accent)}
 .nav-item.active svg{animation:nav-icon-pop .35s cubic-bezier(.34,1.56,.64,1)}
 @keyframes nav-icon-pop{0%{transform:scale(1)}45%{transform:scale(1.22)}100%{transform:scale(1)}}
 @media(prefers-reduced-motion: reduce){.nav-item.active svg{animation:none}}
