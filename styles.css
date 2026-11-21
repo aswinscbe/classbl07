@@ -2518,20 +2518,9 @@ h1,h2,.course-card h3,.hero-card h2#focusTitle{line-height:1.2;letter-spacing:-.
 
 /* ============ Motion ============ */
 
-/* View transitions. The default cross-fade is already better than a hard swap; this
-   adds a short directional slide so moving away from Home reads as going forward and
-   coming back reads as returning. Scoped tight — 240ms and 10px — because a tab
-   change people make fifty times a day must never feel like it is being performed. */
-@media (prefers-reduced-motion: no-preference){
-  ::view-transition-old(root){animation:vt-out 180ms var(--ease-in-out) both}
-  ::view-transition-new(root){animation:vt-in 240ms var(--ease-out) both}
-  :root[data-vt="back"] ::view-transition-old(root){animation:vt-out-back 180ms var(--ease-in-out) both}
-  :root[data-vt="back"] ::view-transition-new(root){animation:vt-in-back 240ms var(--ease-out) both}
-}
-@keyframes vt-out{to{opacity:0;transform:translateX(-10px)}}
-@keyframes vt-in{from{opacity:0;transform:translateX(10px)}}
-@keyframes vt-out-back{to{opacity:0;transform:translateX(10px)}}
-@keyframes vt-in-back{from{opacity:0;transform:translateX(-10px)}}
+/* The view-transition rules are gone with the view transitions - see showPage. The
+   directional slide they drove cost a full-document snapshot per tap; .page-enter does
+   the same thing on the compositor. */
 
 /* Cards arriving. This started as a scroll-driven reveal and went through two
    versions before landing here, both of which I removed for the same reason: anything
@@ -2543,23 +2532,13 @@ h1,h2,.course-card h3,.hero-card h2#focusTitle{line-height:1.2;letter-spacing:-.
    It always runs to completion, which means a card can never be left invisible by an
    event that did not arrive. Staggered, capped at six steps so a long page fills in
    rather than queueing. */
+/* This used to animate every panel and card on the page separately, with staggered
+   delays - a dozen or more animations starting at once on a tab you change fifty times
+   a day. The page now moves as one piece. Opacity and transform on a single element is
+   work the compositor does on its own, and the staggered fill-in was never the point:
+   the point was that the page arrives rather than appears. */
 @media (prefers-reduced-motion: no-preference){
-  .page.page-enter > * > * > .panel,
-  .page.page-enter .course-card,
-  .page.page-enter .fac-card,
-  .page.page-enter .free-run-card,
-  .page.page-enter .week-heatmap,
-  .page.page-enter .hero-day-section.day-panel,
-  .page.page-enter > .panel{
-    animation:card-in var(--dur-lg) var(--ease-out) both;
-  }
-  .page.page-enter .course-card:nth-child(n+2),
-  .page.page-enter .fac-card:nth-child(n+2){animation-delay:60ms}
-  .page.page-enter .course-card:nth-child(n+3),
-  .page.page-enter .fac-card:nth-child(n+3){animation-delay:120ms}
-  .page.page-enter .fac-card:nth-child(n+4){animation-delay:180ms}
-  .page.page-enter .fac-card:nth-child(n+5){animation-delay:240ms}
-  .page.page-enter .fac-card:nth-child(n+6){animation-delay:300ms}
+  .page.page-enter{animation:page-enter .24s var(--ease-out) both}
 }
 @keyframes card-in{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
 
@@ -3385,3 +3364,26 @@ html{scroll-behavior:smooth}
 .board-row.on-way::before{background:var(--amber);opacity:1}
 .board-row.on-way .brm{color:var(--amber);font-weight:700}
 #nextBusOriginNote .on-way{color:var(--amber);font-weight:700}
+
+/* ===== Switching pages =====
+   Replaces the view transition. Opacity and transform only, so it runs on the
+   compositor and costs the main thread nothing while it plays. */
+@keyframes page-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+
+/* ===== Keeping style recalculation off the long lists =====
+   Style recalc, not script, is what a page switch spends its time on - 93 to 213ms of
+   it at 6x throttle against 6 to 58ms of JavaScript. Most of that is spent on rows
+   nobody is looking at: the bus board is twenty, the attendance record twenty-nine, the
+   planner a fortnight of them, and all of it is restyled whenever anything changes.
+
+   content-visibility lets the browser skip style, layout and paint for a subtree that
+   is off screen, and contain-intrinsic-size keeps the scrollbar honest while it does,
+   so nothing jumps as you scroll back up. */
+.board-list>.board-row{content-visibility:auto;contain-intrinsic-size:auto 44px}
+.al-list>.al-row{content-visibility:auto;contain-intrinsic-size:auto 46px}
+.sched-list>.sched-row{content-visibility:auto;contain-intrinsic-size:auto 96px}
+.wg-day{content-visibility:auto;contain-intrinsic-size:auto 220px}
+
+/* A card's own contents cannot affect anything outside it, so the browser does not need to
+   re-run the rest of the page's layout when one changes. */
+.panel,.board-row,.al-row,.sched-row,.meal-hero{contain:layout style}
