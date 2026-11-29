@@ -1110,7 +1110,9 @@ function positionNavIndicator(){
   bind.style.transform=`translateX(${bbtnRect.left-bnavRect.left}px)`;
   requestAnimationFrame(()=>bind.classList.add("ready"));
 }
-const PAGE_LABELS={home:"Home",calendar:"Planner",campus:"Campus",profile:"Profile"};
+/* Attendance was missing, so the fallback ran and the topbar said "Home" while you
+   were standing on the Attendance page. */
+const PAGE_LABELS={home:"Home",calendar:"Planner",campus:"Campus",attendance:"Attendance",profile:"Profile"};
 /* The page swap is wrapped in a View Transition where the browser has one, which
    lets it cross-fade the old and new frames for us — the thing that separates a tab
    change that feels like an app from one that feels like a page reload. Everything
@@ -3969,7 +3971,7 @@ async function init(){
     _pageStale[cur]=false;
   },30000);
   requestAnimationFrame(playCardEntrance);
-  if("serviceWorker"in navigator)navigator.serviceWorker.register("service-worker.js?v=20260928-nova218",{updateViaCache:"none"}).catch(console.error)
+  if("serviceWorker"in navigator)navigator.serviceWorker.register("service-worker.js?v=20260928-nova219",{updateViaCache:"none"}).catch(console.error)
 }
 document.addEventListener("DOMContentLoaded",init);
 })();

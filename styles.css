@@ -3455,3 +3455,111 @@ html{scroll-behavior:smooth}
 /* Headings separated by space rather than a rule. The one under the page title
    stays, because it is the only one doing real work. */
 .panel-heading{border-bottom:0;padding-bottom:0;margin-bottom:12px}
+
+/* ==========================================================================
+   Polish pass 2 — the same three rules, carried to the other four pages
+   Home was done one screen at a time; Campus, Planner, Attendance and Profile
+   had only had the global sweep. Every rule below removes an enclosure, a line
+   or a colour. Nothing here adds an element.
+   ========================================================================== */
+
+/* --- Tabs ---------------------------------------------------------------
+   A bordered track holding a bordered thumb is two frames around one word.
+   The track keeps a faint fill and loses its outline; the thumb is a raised
+   surface, and the accent moves off the label and onto the icon - enough to
+   mark the live tab without spending the screen's one colour on it. */
+.subtabs{background:color-mix(in srgb, var(--ink) 4%, transparent);border-color:transparent}
+.subtab.active{
+  background:var(--bg-elevated);color:var(--ink);
+  box-shadow:var(--shadow-sm),inset 0 1px 0 color-mix(in srgb, #fff 5%, transparent);
+}
+.subtab.active svg{color:var(--accent)}
+
+/* --- Planner: the week card --------------------------------------------
+   "Monday, 30 November" was set large enough to wrap to two lines between the
+   two arrows, so the card's own title was the only broken thing on the page.
+   It steps down a size and the arrows give back their margins. */
+.week-card-head{gap:10px}
+.week-card-date{font-size:var(--text-md)}
+.week-arrow{width:30px;height:30px;border-color:transparent;background:color-mix(in srgb, var(--ink) 7%, transparent)}
+
+/* Seven outlined, filled capsules in a row is a fence per day. The cells keep
+   their load tint and lose the frame; the one you are on is still the only
+   filled thing, and the counts stop being seven accent numbers. */
+.wc-cell{border-color:transparent;background:color-mix(in srgb, var(--accent) calc(var(--load,0) * 30%), transparent)}
+.wc-cell.zero{background:transparent}
+.wc-cnt{color:var(--ink-faint)}
+.wc-cell.today .wc-cnt{color:var(--accent-2)}
+.wc-cell.sel .wc-cnt{color:#fff}
+
+/* The month button sat alone under a rule, dressed as a control. It is a way
+   out of the week, not an action: space above it, no box, no coloured glyph. */
+.week-card-foot{border-top:0;padding-top:4px;margin-top:14px}
+.week-cal-btn{background:none;border-color:transparent;color:var(--ink-muted);padding:6px 10px}
+.week-cal-btn svg{color:currentColor}
+
+/* --- Chips --------------------------------------------------------------
+   Today / Next class / More carried a shadow, a strong border and a purple
+   icon each, and the three of them wrapped onto two rows. Flattened and
+   tightened, they fit on one line and stop competing with the schedule. */
+.filter-chip{background:transparent;border-color:var(--border);box-shadow:none;color:var(--ink-muted);padding:8px 13px}
+.filter-chip svg{color:currentColor}
+.filter-chip.active{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.filter-chip.active svg{color:var(--accent)}
+#busFilterChips .filter-chip{box-shadow:none}
+
+/* --- Campus: the next departure ----------------------------------------
+   "FROM MAIN GATE" is a note about where the printed time comes from, not a
+   status; it reads as a line of small caps rather than a badge. The previous
+   and next departures lose their panel - the card is already a panel. */
+.tag-origin{background:none;padding-left:0;color:var(--ink-faint)}
+.next-bus-origin-note{background:none;padding:9px 0 0;color:var(--on-grad-muted)}
+
+/* --- Attendance ---------------------------------------------------------
+   The loudest object on the page was a bulk action - a solid accent button
+   inside its own tinted, outlined box - sitting directly under the number the
+   page exists to show. The count is a line of text and the button is an
+   outline, so 75% wins its own screen. */
+.att-todo{background:none;border-color:transparent;padding:12px 0 2px;margin-top:6px}
+#attMarkAll.primary-button{
+  background:transparent;color:var(--accent);box-shadow:none;
+  border:1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+@media (hover:hover){#attMarkAll.primary-button:hover{background:var(--accent-soft)}}
+
+/* Each class was a bordered, filled box inside a bordered, filled list inside a
+   panel. The coloured left edge already says which course it is and how the day
+   went; the rest of the frame is removed and the gap does the separating. */
+.al-row{background:transparent;border-color:transparent;padding-left:11px}
+.al-row{border-left-width:3px;border-left-style:solid;border-left-color:var(--course)}
+.al-row.att-unmarked{border-left-style:dashed}
+
+/* Amber means something here - a day with answers outstanding - so it stays, as
+   the icon and the button. The tinted, outlined tray around them does not. */
+.day-att{border-color:transparent;background:color-mix(in srgb, var(--amber) 7%, transparent);padding:10px 12px}
+.day-att.is-done{background:transparent}
+
+/* --- Profile ------------------------------------------------------------
+   The term line and the calendar status were both facts wearing capsules. */
+.avatar-info span#stubSection{background:none;padding:0;margin-top:4px;color:var(--on-grad-muted);font-weight:600}
+.gcal-hero-status{background:none;border-color:transparent;padding:0 0 0 2px}
+.gcal-hero.is-connected .gcal-hero-status{background:none;border-color:transparent}
+
+/* One per-day "Mark all attended" link per date heading, each in accent, turned the
+   class list into a column of purple. The headings keep TODAY as the coloured word
+   and the links read as text until you want them. */
+.al-day-all{color:var(--ink-faint);font-weight:700}
+@media (hover:hover){.al-day-all:hover{color:var(--accent)}}
+/* Without any surface the coloured left edge hung in space and read as a stray
+   mark. The row keeps the faintest fill - enough for the edge to belong to
+   something - and still has no outline of its own. */
+.al-row{background:color-mix(in srgb, var(--ink) 4%, var(--bg-elevated))}
+/* The row's fill and the buttons' hairline were within a shade of each other, so
+   the two controls lost their outlines on the surface they sit on. */
+.al-row .al-btn:not(.on){border-color:var(--border-strong)}
+/* Taking the fill off the day cells put their labels on the card's lighter
+   surface, where ink-faint fell just under AA (4.26 against 4.5). They step up
+   one tier; the date number is still the loud part of the cell. */
+.wc-dow,.wc-cnt{color:var(--ink-muted)}
+.wc-cell.today .wc-cnt{color:var(--accent-2)}
+.wc-cell.sel .wc-dow,.wc-cell.sel .wc-cnt{color:#fff}
