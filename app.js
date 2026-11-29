@@ -134,7 +134,7 @@ function zoned(iso,hhmm="12:00"){
    be a second (state.all, straight from the feed) and a cache of it in localStorage;
    with the table shipped in the page there is nothing to cache and nothing that could
    disagree with it. */
-const state={classes:[],profile:load(KEYS.profile,{name:"",theme:"system",homeOrder:"summary-first"}),notifications:load(KEYS.notifications,[]),selectedDate:isoToday(),calendarMonth:new Date(new Date().getFullYear(),new Date().getMonth(),1),messDay:weekdayKey(new Date()),meal:"breakfast",busFrom:load(KEYS.busRoute,{}).from||"C&D Housing",busTo:load(KEYS.busRoute,{}).to||"PGP Auditorium",timelineOffset:0,calendarHighlight:null};
+const state={page:"home",classes:[],profile:load(KEYS.profile,{name:"",theme:"system",homeOrder:"summary-first"}),notifications:load(KEYS.notifications,[]),selectedDate:isoToday(),calendarMonth:new Date(new Date().getFullYear(),new Date().getMonth(),1),messDay:weekdayKey(new Date()),meal:"breakfast",busFrom:load(KEYS.busRoute,{}).from||"C&D Housing",busTo:load(KEYS.busRoute,{}).to||"PGP Auditorium",timelineOffset:0,calendarHighlight:null};
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function haptic(ms=12){try{navigator.vibrate?.(ms)}catch(e){}}
 const canonical=c=>String(c||"").toUpperCase().replace(/^NWLB$/,"NWW").split("-")[0];
@@ -1064,8 +1064,13 @@ function playCardEntrance(){
   page.classList.remove("page-enter");
   void page.offsetWidth;
   page.classList.add("page-enter");
-  clearTimeout(playCardEntrance.t);
-  playCardEntrance.t=setTimeout(()=>page.classList.remove("page-enter"),1100);
+  /* The cleanup has to remove the class from the page it was put on, not from whatever
+     happens to be active 1.1 seconds later. Sharing one timer across pages meant that
+     switching away before it fired stripped the class off the NEW page and left it on
+     the old one - which then never animated again, and never stopped being marked as
+     animating. */
+  clearTimeout(page._entranceT);
+  page._entranceT=setTimeout(()=>page.classList.remove("page-enter"),1100);
 }
 function playHeroEntrance(){
   const el=$("#focusPanel");if(!el)return;
@@ -1127,8 +1132,46 @@ const PAGE_LABELS={home:"Home",calendar:"Planner",campus:"Campus",profile:"Profi
    dropped frame into four. What it bought was a cross-fade, and a cross-fade is cheap
    to do directly - see .page-enter, which playCardEntrance applies. */
 function showPage(n){applyPageSwap(n)}
+/* ===== Switching pages =====
+   A tab change is not a reason to rebuild anything. It used to re-run renderHome,
+   renderCampus or renderCalendar on every tap, replay the entrance animation, and
+   throw you back to the top of the page - so the same unchanged content was
+   reconstructed and re-announced fifty times a day, and you lost your place in the
+   bus board every time you glanced at Home.
+
+   Now: a page is rendered when its data changes, not when you look at it; the
+   entrance plays the first time you open a tab and never again; and each tab
+   remembers where you had scrolled to.
+
+   The clock keeps the pages honest - the thirty-second tick marks them all stale and
+   redraws whichever one you are on, so a page you return to is never out of date. */
+const _pageStale={}, _pageSeen={}, _pageScroll={};
+function markPagesStale(){for(const k of ["home","campus","calendar","attendance","profile"])_pageStale[k]=true}
+function renderPage(n){
+  if(n==="home")renderHome();
+  else if(n==="campus")renderCampus();
+  else if(n==="calendar"){renderCalendar();renderExamsPage()}
+  _pageStale[n]=false;
+}
 function applyPageSwap(n){
-  requestAnimationFrame(playCardEntrance);if(n==="home"){state.timelineOffset=0;state.timelineTouched=false}if(n==="calendar"){state.selectedDate=isoToday();state.railStart=mondayIso(state.selectedDate);state.calendarMonth=new Date();state.calendarMonth.setDate(1)}$$(".page").forEach(p=>p.classList.toggle("active",p.dataset.page===n));$$("[data-page-target]").forEach(b=>b.classList.toggle("active",b.dataset.pageTarget===n));scrollTo({top:0,behavior:"auto"});if(n==="home"){renderHome();playHeroEntrance()}if(n==="campus")renderCampus();if(n==="calendar"){renderCalendar();renderExamsPage()}positionNavIndicator();const label=$("#topbarPageLabel");if(label)label.textContent=PAGE_LABELS[n]||"Home"}
+  const prev=state.page;
+  if(prev&&prev!==n)_pageScroll[prev]=window.scrollY;
+  state.page=n;
+  $$(".page").forEach(p=>p.classList.toggle("active",p.dataset.page===n));
+  $$("[data-page-target]").forEach(b=>b.classList.toggle("active",b.dataset.pageTarget===n));
+  if(_pageStale[n]!==false)renderPage(n);
+  /* First visit gets the entrance; every visit after it is instant, which is what
+     makes going back and forth feel calm rather than performed. */
+  if(!_pageSeen[n]){
+    _pageSeen[n]=true;
+    requestAnimationFrame(playCardEntrance);
+    if(n==="home")playHeroEntrance();
+  }
+  const y=prev===n?0:(_pageScroll[n]||0);
+  scrollTo({top:y,behavior:"auto"});
+  positionNavIndicator();
+  const label=$("#topbarPageLabel");if(label)label.textContent=PAGE_LABELS[n]||"Home";
+}
 function setPlannerTab(tab){
   $$(".subtab[data-planner-tab]").forEach(b=>b.classList.toggle("active",b.dataset.plannerTab===tab));
   $$(".planner-view").forEach(v=>v.classList.toggle("active",v.dataset.plannerView===tab));
@@ -1507,7 +1550,7 @@ function applyShortcutParams(){
   else if(target==="mess"){showPage("campus");openCampusTab("mess")}
   history.replaceState(null,"",location.pathname);
 }
-function renderAll(){migrateProfile();state.classes=filteredClasses();renderScheduleFreshness();renderCalendarConnectionStatus();renderProfile();renderAttendanceSummary();renderAttendanceLog();renderHome();renderCalendar();renderCampus();renderNotifications();renderExamsPage();renderIcons()}
+function renderAll(){migrateProfile();markPagesStale();state.classes=filteredClasses();renderScheduleFreshness();renderCalendarConnectionStatus();renderProfile();renderAttendanceSummary();renderAttendanceLog();renderHome();renderCalendar();renderCampus();renderNotifications();renderExamsPage();renderIcons()}
 /* Ledger badge — tasks that are due today or overdue and still open, so a
    glance at the header icon says whether anything needs attention without
    opening the Tasks & Notes dialog. */
@@ -3915,9 +3958,18 @@ async function init(){
   })}
   updateTopbarClock();
   setInterval(updateTopbarClock,15000);
-  setInterval(()=>{renderHome();renderBuses()},30000);
+  setInterval(()=>{
+    /* Only the page you are looking at is redrawn; the rest are flagged so they are
+       rebuilt the moment you open them. */
+    markPagesStale();
+    const cur=state.page||"home";
+    if(cur==="home")renderHome();
+    else if(cur==="campus"){renderCampus()}
+    else renderPage(cur);
+    _pageStale[cur]=false;
+  },30000);
   requestAnimationFrame(playCardEntrance);
-  if("serviceWorker"in navigator)navigator.serviceWorker.register("service-worker.js?v=20260928-nova217",{updateViaCache:"none"}).catch(console.error)
+  if("serviceWorker"in navigator)navigator.serviceWorker.register("service-worker.js?v=20260928-nova218",{updateViaCache:"none"}).catch(console.error)
 }
 document.addEventListener("DOMContentLoaded",init);
 })();

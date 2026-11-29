@@ -3402,3 +3402,56 @@ html{scroll-behavior:smooth}
 /* A card's own contents cannot affect anything outside it, so the browser does not need to
    re-run the rest of the page's layout when one changes. */
 .panel,.board-row,.al-row,.sched-row,.meal-hero{contain:layout style}
+
+/* ==========================================================================
+   Polish pass — hierarchy, space, restraint
+   Three ideas, applied in one place so they can be read together and reversed
+   together. None of them adds anything: each one takes something away.
+   ========================================================================== */
+
+/* --- 1. One thing is the biggest thing ---------------------------------
+   Home opened with "Good morning, Aswin." set larger than anything else on the
+   screen - the greeting winning a size contest against the only information on
+   the page. It is a courtesy, not a headline, so it now sits at body size above
+   the date and the class is left to be the thing you see first. */
+#homePage .page-heading h1#greeting{
+  font-size:var(--text-lg);font-weight:700;letter-spacing:-.01em;
+  line-height:var(--lh-snug);margin:2px 0 0;color:var(--ink-muted);
+}
+#homePage .page-heading .overline{color:var(--ink-faint)}
+/* The hero time takes the space the greeting gave up. A departure board reads at
+   arm's length; so should this. */
+.hero-time-row{letter-spacing:-.035em}
+
+/* --- 2. Space, not lines ------------------------------------------------
+   Nine bordered capsules inside one card is a fence around every fact. The
+   metadata keeps its grouping through spacing and a single quiet divider;
+   only the countdown stays a pill, because it is the one that changes. */
+.hero-pills{gap:6px 20px;margin-top:16px}
+.hero-pill{
+  background:none;border-color:transparent;box-shadow:none;
+  padding:3px 0;color:var(--on-grad-muted);
+}
+/* The one that still earns an enclosure is the one that changes while you look
+   at it. The rest are facts about the class and sit as plain text. */
+.hero-pill.accent{
+  background:color-mix(in srgb, var(--focus-course,var(--accent)) 14%, var(--hero-chip-bg));
+  box-shadow:inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
+  padding:7px 13px;
+}
+
+/* --- 3. One accent moment ----------------------------------------------
+   A screen can carry one coloured thing before colour stops meaning anything.
+   On Home that is the course of the class you are about to walk into; on the
+   bus board it is the next departure. Everything else steps back to ink. */
+.hero-chip,.hero-meta,.hero-sess-left{color:var(--ink-muted)}
+.hero-pill .hero-sess-left{color:var(--ink-faint)}
+
+/* Panels inside panels stop drawing their own outline - the step in background
+   is enough to say "this is a different thing", and it costs no ink. */
+.panel .panel,.panel .board-list,.panel .att-rows,.panel .al-list{
+  border-color:transparent;
+}
+/* Headings separated by space rather than a rule. The one under the page title
+   stays, because it is the only one doing real work. */
+.panel-heading{border-bottom:0;padding-bottom:0;margin-bottom:12px}
