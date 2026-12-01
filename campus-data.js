@@ -82,55 +82,57 @@ window.CAMPUS_DATA = {
      than leaving people to guess whether they are reading a stale menu. Update these
      two lines whenever the menu below is replaced. */
   messMeta: {
-    label:"November 2026",
-    effectiveIso:"2026-11-01",
+    label:"December 2026",
+    effectiveIso:"2026-12-01",
     note:"Menu is tentative \u2014 items change with market availability."
   },
-  /* IIM Kozhikode students' mess, November 2026 sheet.
+  /* IIM Kozhikode students' mess, December 2026 sheet.
 
-     Two corrections to the sheet as printed. Monday dinner lists "Kadai Chicken" on
-     the Veg row and "Kadai Paneer" on the Non-Veg row, which is the pair the wrong way
-     round; it is stored the right way round, because the app colours and labels those
-     two rows by what they claim to be and would otherwise tell a vegetarian the
-     chicken was theirs. Friday dinner is a biryani night - the sheet puts the paneer
-     biryani on the Rice row and the chicken biryani on the Dal row, with no bread and
-     no separate mains - so it is marked combo, as the October sheet's biryani night
-     was. */
+     One departure from the sheet as printed. Friday dinner is a biryani night: the
+     paneer biryani sits on the Rice row and the chicken biryani on the Dal row, with
+     no bread and no separate mains, so it is stored as a combo the way the October
+     and November biryani nights were - otherwise the card would offer a chicken
+     biryani as somebody's dal.
+
+     Everything else is verbatim, absences included. Saturday lunch has no special veg
+     and no fish/egg; Tuesday dinner has no veg/non-veg pair; Wednesday dinner has no
+     dal and no dessert. Unlike November, the Kadai pair on Wednesday is printed the
+     right way round, so nothing needed swapping back. */
   mess: {
     monday:{
-      breakfast:["Idli","Medu vada","Coconut chutney","Sambhar","Boiled egg","Chocos","Boiled pulses","Banana","Bread, butter & jam","Tea / coffee / milk"],
-      lunch:{items:["Green salad","Wheat chapati","Ash gourd dal","Broadbeans","Punjabi chole","Lemon rice","Plain rice","Rasam","Lassi","Pappad"],splVeg:"Golden corn gobhi dry",fishEgg:"Egg pepper roast"},
-      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Bhindi fry","Basanti pulao","Masala dal","Curd","Fryums","Pickle"],dessert:"Gulab jamun",veg:"Kadai paneer",nonVeg:"Kadai chicken"}
+      breakfast:["Idli","Medu vada","Coconut chutney","Sambhar","Boiled egg","Chocos","Boiled pulses","Chef's choice of fruit","Bread, butter & jam","Tea / coffee / milk"],
+      lunch:{items:["Veg salad","Wheat chapati","Ash gourd dal","Baingan bharta","Punjabi chole","Lemon rice","Plain rice","Rasam","Lassi","Pappad"],splVeg:"Golden corn gobhi dry",fishEgg:"Fish curry"},
+      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Bhindi fry","Peas pulao","Masala dal","Jeera buttermilk","Fryums","Pickle"],dessert:"Cup ice cream (1 piece)",veg:"Palak paneer",nonVeg:"Chettinad chicken"}
     },
     tuesday:{
-      breakfast:["Missi roti","Pongal","Aalu matar sabji","Coconut chutney","Boiled egg","Cornflakes","Boiled pulses","Papaya","Bread, butter & jam","Tea / coffee / milk"],
-      lunch:{items:["Veg salad","Wheat chapati","Palak dal","Gobhi dry","Kadhi pakoda","Curry leaves rice","Plain rice","Sambhar","Jeera buttermilk","Pappad"],splVeg:"Rajma masala",fishEgg:"Fish curry"},
-      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Lobia masala","Raw banana fry","Bisi bele baath","Channa dal","Boondi raitha","Boondi spicy","Pickle"],dessert:"Ice cream (1 piece)"}
+      breakfast:["Vada pav / bread pakoda","Green moong khichdi","Coriander, mint & khajur chutney","Pickle","Boiled egg","Cornflakes","Boiled pulses","Papaya","Bread, butter & jam","Tea / coffee / milk"],
+      lunch:{items:["Veg salad","Wheat chapati","Palak dal","Carrot matar","Kadhi pakoda","Curry leaves rice","Plain rice","Sambhar","Curd","Pappad"],splVeg:"Rajma masala",fishEgg:"Egg pepper roast"},
+      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Shev bhaji","Raw banana fry","Bisi bele baath + white rice","Channa dal","Boondi raitha","Spicy boondi","Pickle"],dessert:"Gulab jamun"}
     },
     wednesday:{
-      breakfast:["Masala dosa","Veg poha","Sambhar","Coriander chutney","Boiled egg","Chocos","Boiled pulses","Watermelon","Bread, butter & jam","Tea / coffee / milk"],
-      lunch:{items:["Veg salad","Wheat chapati","Dal tadka","Cabbage muttar masala dry","Veg kofta curry","Tomato rice","Plain rice","Rasam","Buttermilk","Pappad"],splVeg:"Soya curry",fishEgg:"Kerala fish curry",sweet:"Moong dal halwa / carrot halwa"},
-      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Kadala curry","Lowki tomato","Veg pulao","Chana dal","Curd","Fryums","Pickle"],veg:"Palak paneer",nonVeg:"Pahadi chicken"}
+      breakfast:["Masala dosa","Veg poha","Sambhar","Coriander chutney","Boiled egg","Chocos","Boiled pulses","Guava","Bread, butter & jam","Tea / coffee / milk"],
+      lunch:{items:["Veg salad","Wheat chapati","Dal tadka","Cabbage muttar masala","Veg kofta curry","Tomato rice","Plain rice","Rasam","Buttermilk","Pappad"],splVeg:"Soya curry",fishEgg:"Kerala fish curry",sweet:"Moong dal / carrot halwa"},
+      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Kadala curry","Gobhi dry","Vangi bath","Curd","Fryums","Pickle"],veg:"Kadai paneer",nonVeg:"Kadai chicken"}
     },
     thursday:{
-      breakfast:["Kallappam / dal pakwana","Oats-millet idli / rava idli","Coriander mint chutney","Vegetable stew","Boiled egg","Corn flakes","Boiled pulses","Mixed fruits","Bread, butter & jam","Tea / coffee / milk"],
-      lunch:{items:["Veg salad","Wheat chapati","Bengal gram dal fry","Dum aloo banaras","Rajma raseela","Coconut rice","Plain rice","Sambhar","Buttermilk","Pappad"],splVeg:"Besan gatte",fishEgg:"Fish curry (Nellore)"},
-      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Mutter masala","Mix veg poriyal","Jeera rice","Tomato pappu","Jeera buttermilk","Fryums","Pickle"],dessert:"Fruit custard",veg:"Shahi paneer",nonVeg:"Chicken kolhapuri"}
+      breakfast:["Dal pakwan","Set dosa","Imli amchur chutney","Vada curry","Boiled egg","Corn flakes","Boiled pulses","Mixed fruits","Bread, butter & jam","Tea / coffee / milk"],
+      lunch:{items:["Veg salad","Wheat chapati","Bengal gram dal fry","Dum aloo banaras","Rajma raseela","Coconut rice","Plain rice","Sambhar","Jeera buttermilk","Pappad"],splVeg:"Bhindi kurkure",fishEgg:"Egg curry"},
+      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Mutter masala","Mix veg poriyal","Jeera rice","Tomato pappu","Buttermilk","Fryums","Pickle"],dessert:"Fruit custard",veg:"Shahi paneer",nonVeg:"Chicken kolhapuri"}
     },
     friday:{
-      breakfast:["Aloo paratha","Veg wheat upma","Curd","Coriander mint chutney","Boiled egg","Chocos","Boiled pulses","Banana","Bread, butter & jam","Tea / coffee / milk"],
-      lunch:{items:["Veg salad","Wheat chapati","Dal makkani","Corn palak","Kootu curry","Corn pulao","Plain rice","Rasam","Buttermilk","Pappad"],splVeg:"Bhindi kurkure",fishEgg:"Egg curry"},
+      breakfast:["Aloo paratha","Veg wheat upma","Curd","Coriander mint chutney","Boiled egg","Chocos","Boiled pulses","Watermelon","Bread, butter & jam","Tea / coffee / milk"],
+      lunch:{items:["Veg salad","Wheat chapati","Dal makkani","Corn palak","Kootu curry","Corn pulao","Plain rice","Rasam","Curd","Pappad"],splVeg:"Besan gatte",fishEgg:"Fish curry (Nellore chepala pulusu)"},
       dinner:{combo:true,items:["Onion salad","Mirchi ka salan","Onion cucumber raitha","Pickle"],dessert:"Semiya kheer",veg:"Hyderabadi paneer dum biryani",nonVeg:"Hyderabadi chicken dum biryani"}
     },
     saturday:{
-      breakfast:["Besan chilla","Sameyi upma","Coriander mint chutney","Sambhar","Boiled egg","Cornflakes","Boiled pulses","Watermelon","Bread, butter & jam","Tea / coffee / milk"],
-      lunch:{items:["Veg salad","Wheat chapati","Yellow dal","Kadai veg dry","Paneer lababdar","Tamarind rice","Plain rice","Sambhar","Masala buttermilk","Pappad"],sweet:"Sweet boondi"},
-      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Aloo methi dry","Chole masala","Bhagara rice","Dal tadka","Plain curd","Fryums","Pickle"],veg:"Peanut masala",nonVeg:"Egg kolhapuri"}
+      breakfast:["Missi / methi roti","Pessarattu","Tomato chutney","Aloo matar","Boiled egg","Cornflakes","Boiled pulses","Banana","Bread, butter & jam","Tea / coffee / milk"],
+      lunch:{items:["Veg salad","Puri","Yellow dal","Kadai veg dry","Pindi chole","Tamarind rice","Plain rice","Sambhar","Lassi","Pappad"],sweet:"Sweet boondi"},
+      dinner:{combo:false,items:["Veg salad","Chapati / phulka","Lowki tomato","Paneer lababdar","Bagara rice","Dal tadka","Plain curd","Fryums","Pickle"],veg:"Peanut masala",nonVeg:"Egg kolhapuri"}
     },
     sunday:{
-      breakfast:["Pav","Ragi dosa","Missal","Coconut red chutney","Omelette","Chocos","Boiled pulses","Papaya","Bread, butter & jam","Tea / coffee / milk"],
+      breakfast:["Pav","Ragi dosa","Misal","Coconut red chutney","Omelette","Chocos","Boiled pulses","Papaya","Bread, butter & jam","Tea / coffee / milk"],
       lunch:{items:["Veg salad","Wheat chapati","Arhar dal","Honey chilli potato","Soya capsicum","Tawa pulao","Plain rice","Rasam","Jeera buttermilk","Pappad"],splVeg:"Masala peanut dry",fishEgg:"Egg burji"},
-      dinner:{combo:false,items:["Veg salad","Chapati / phulka","White peas kuruma","Cluster beans poriyal","Veg pulao","Dal maharani","Buttermilk","Fryums","Pickle"],dessert:"Balushahi",veg:"Paneer tikka masala",nonVeg:"Chicken tikka masala"}
+      dinner:{combo:false,items:["Veg salad","Chapati / phulka","White peas kuruma","Cluster beans","Veg pulao","Dal maharani","Buttermilk","Fryums","Pickle"],dessert:"Balushahi",veg:"Paneer tikka masala",nonVeg:"Chicken tikka masala"}
     }
   }
 };
