@@ -1,8 +1,8 @@
 /* Offline copy of the app. Same file name and address as the old app's worker, so
    installed copies pick the new design up by themselves. Bump V with every release. */
-const V="bl07-340";
+const V="bl07-341";
 const DATA="?v=20260928-nova220";
-const FILES=["./","app.css?v=340","app.js?v=340","manifest.webmanifest","sky-morning.webp","sky-afternoon.webp","sky-evening.webp","sky-night.webp","sky-dusk.webp","sky-mask.webp",
+const FILES=["./","app.css?v=341","app.js?v=341","manifest.webmanifest","sky-morning.webp?v=341","sky-afternoon.webp?v=341","sky-evening.webp?v=341","sky-night.webp?v=341","sky-dusk.webp?v=341","sky-mask.webp?v=341",
   "campus-data.js"+DATA,"staff-bus-data.js"+DATA,"exam-data.js"+DATA,"term4-data.js"+DATA,"fonts/inter-latin.woff2","fonts/jakarta-latin.woff2","icons/icon-192.png","icons/favicon-32.png","icons/apple-touch-icon.png"];
 const OLD=new URL("classic/",self.registration.scope).pathname;
 self.addEventListener("install",e=>e.waitUntil(caches.open(V).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:"reload"})))).then(()=>self.skipWaiting())));

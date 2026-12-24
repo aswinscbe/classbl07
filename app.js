@@ -1251,7 +1251,7 @@ async function openShare(kind){
 async function drawShare(kind){
   const W=1080,P=56,sky=phaseNow(),dark=sky==="evening"||sky==="night",css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim();
   const mon=mondayOf(state.day),days=(kind==="day"?[state.day]:Array.from({length:7},(_,i)=>addDays(mon,i)).filter(d=>onDay(d).some(c=>c.status!=="Cancelled")||HOLIDAYS[d])).map(iso=>({iso,list:onDay(iso).filter(c=>c.status!=="Cancelled")}));
-  const img=new Image();img.src=`sky-${sky}.webp`;
+  const img=new Image();img.src=`sky-${sky}.webp?v=341`;
   await Promise.all([img.decode(),document.fonts.load("800 60px Jakarta"),document.fonts.load("600 30px Inter")]);
   const top=560,rowH=kind==="day"?148:118,gap=16,headH=kind==="day"?0:84;
   let H=top+40;days.forEach(d=>{H+=headH+Math.max(1,d.list.length)*(rowH+gap)+(kind==="day"?0:14)});if(!days.length)H+=140;H+=130;
