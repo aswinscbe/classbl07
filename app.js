@@ -736,11 +736,38 @@ function play(sel,cls){
   el.classList.remove("rise","from-l","from-r");void el.offsetWidth;el.classList.add(cls);
   clearTimeout(el._p);el._p=setTimeout(()=>el.classList.remove(cls),750);
 }
+/* Digits that changed roll over, like a departure board. Unchanged ones stay still. */
+const _roll={};
+function roll(str,key){
+  str=String(str);const old=_roll[key];_roll[key]=str;
+  if(old==null||old===str||calm())return esc(str);
+  const pad=str.length-old.length;
+  return[...str].map((c,i)=>{const o=old[i-pad]||"";return/\d/.test(c)&&o!==c?`<span class="dg1" data-o="${/\d/.test(o)?o:""}">${c}</span>`:esc(c)}).join("");
+}
 /* ---- sky: follows the clock, light by day and dark from sunset ---- */
 const BAR={morning:"#9DBFD9",afternoon:"#5BAAD4",evening:"#33265F",night:"#080D28"};
+const skyMins=()=>({morning:500,afternoon:850,evening:1075,night:1290})[q.get("sky")]||nowMins();
+/* Where the sun or the moon is, as a share of the picture. Up from behind the hills, over
+   the tower, down behind the far roof: roughly half past six to ten past six here. */
+function orb(m){
+  const day=m>=300&&m<1140,n=m<300?m+1440:m,t=day?(m-390)/700:(n-1140)/600,k=Math.max(-.04,Math.min(1.04,t)),h=Math.max(0,Math.sin(Math.PI*Math.max(0,Math.min(1,k))));
+  return{day,x:(day?150+k*162:228+k*96)/430*100,y:(k<0||k>1?262:246-118*Math.pow(h,.75))/350*100};
+}
+const LIGHTS=[[84,65],[21,67],[70,66],[46,73],[80,77],[34,78]];   /* where the campus lights come on, in order */
+let _sky="";
 function paintSky(){
-  const p=phaseNow(),r=document.documentElement;
-  if(r.dataset.sky!==p){r.dataset.sky=p;$('meta[name="theme-color"]').content=BAR[p]}
+  const p=phaseNow(),root=document.documentElement,m=skyMins(),o=orb(m),on=p==="evening"?Math.max(0,Math.min(7,Math.floor((m-1035)/13)+1)):0;
+  if(root.dataset.sky!==p){
+    /* the old sky melts into the new one */
+    const v=$(`#tab-${state.tab} .view`);
+    if(v&&!calm()&&!document.hidden){const c=v.cloneNode(true),st=getComputedStyle(v.querySelector(".land")).backgroundImage;c.classList.add("melt");c.querySelector(".land").style.backgroundImage=st;v.after(c);setTimeout(()=>c.remove(),1900)}
+    root.dataset.sky=p;$('meta[name="theme-color"]').content=BAR[p];
+  }
+  const key=[p,o.x.toFixed(1),o.y.toFixed(1),on].join();if(key===_sky)return;
+  const set=()=>{root.style.setProperty("--sx",o.x.toFixed(2)+"%");root.style.setProperty("--sy",o.y.toFixed(2)+"%");$$(".lit").forEach(l=>[...l.children].forEach((e,i)=>e.classList.toggle("on",i<on)))};
+  if(!_sky&&!calm()){root.style.setProperty("--sx",(o.x-7).toFixed(2)+"%");root.style.setProperty("--sy","76%");requestAnimationFrame(()=>requestAnimationFrame(()=>{root.classList.add("alive");set()}))}
+  else{root.classList.add("alive");set()}
+  _sky=key;
 }
 
 /* ---- what changed, said on the class itself ---- */
@@ -817,10 +844,10 @@ function renderToday(){
     const pill=live?`On now, ends ${fmtTime(n.endTime)}`:sameDay?`Next, in ${longSpan(mins)}`:`Next, ${n.dateIso===addDays(today,1)?"tomorrow":fmtDate(n.dateIso,{weekday:"long"})}`;
     const when=`${sameDay?"":fmtDate(n.dateIso,{day:"numeric",month:"short"})+", "}${tidy(n.startTime)[1]===tidy(n.endTime)[1]?tidy(n.startTime)[0]:fmtTime(n.startTime)} to ${fmtTime(n.endTime)}${isSession(n)&&roomText(n)?", "+roomText(n):""}`;
     const part=live?Math.round((now-dateTime(n))/(dateTime(n,"endTime")-dateTime(n))*100):0;
-    card=`<em>${esc(pill)}</em><b>${esc(nameOf(n))}</b><span>${esc(when)}</span>${isSession(n)&&n.faculty?`<small>${esc(n.faculty)}</small>`:""}${tagHtml(n)}${live?`<i class="prog"><u style="width:${part}%"></u></i>`:""}`;
+    card=`<em>${roll(pill,"pill")}</em><b>${esc(nameOf(n))}</b><span>${esc(when)}</span>${isSession(n)&&n.faculty?`<small>${esc(n.faculty)}</small>`:""}${tagHtml(n)}${live?`<i class="prog"><u style="width:${part}%"></u></i>`:""}`;
     wash=colorFor(n.code);
   }
-  const nx=$("#nextCard");put(nx,card);nx.dataset.class=n?classIdentity(n):"";nx.disabled=!n;nx.style.setProperty("--c",wash||"var(--act)");
+  const nx=$("#nextCard");put(nx,card);nx.dataset.class=n?classIdentity(n):"";nx.disabled=!n;nx.setAttribute("aria-label",nx.innerText.replace(/\s+/g," "));nx.style.setProperty("--c",wash||"var(--act)");
   const fresh=state.notifications.filter(x=>!x.read);
   put("#changeLine",fresh.length?`<button class="change" id="openChanges"><span>${fresh.length===1?`<b>${esc(fresh[0].title)}</b>`:`<b>${fresh.length} schedule changes</b>`}</span><u>See ${fresh.length===1?"it":"them"}</u></button>`:"");
   const ex=examRows(today).map(e=>`<div class="row"><span class="t exam">Exam</span><i style="background:${colorFor(e.code)}"></i><span class="x"><b>${esc(e.subject)}</b><span>${esc(e.slot)}</span></span></div>`).join("");
@@ -841,7 +868,7 @@ function renderToday(){
   const bus=nextBus(now);
   const loved=mealDishes(menu,mt.key).filter(isFav);
   put("#todayTiles",`<button class="tile meal" data-messgo="${mIso}">${PIC.meal}<span>${esc(mt.label)}, ${esc(fmtTime(minsToTimeStr(mt.from)))}</span><b>${esc(joinDishes(mealMains(menu,mt.key)))}</b>${loved.length?`<span class="fv">${ic("heart")}${esc(loved[0])}</span>`:""}</button>
-    <button class="tile ride" data-go="bus">${PIC.bus}<span>${esc(busStopShort(state.busFrom))} to ${esc(busStopShort(state.busTo))}</span>${bus?`<b class="big">${esc(fmtTime(hhmmOf(bus.d)))}</b><span>From ${esc(busStopLabel(bus.b.from))}</span>`:`<b>No direct bus</b>`}</button>`);
+    <button class="tile ride" data-go="bus">${PIC.bus}<span>${esc(busStopShort(state.busFrom))} to ${esc(busStopShort(state.busTo))}</span>${bus?`<b class="big">${roll(fmtTime(hhmmOf(bus.d)),"tile")}</b><span>From ${esc(busStopLabel(bus.b.from))}</span>`:`<b>No direct bus</b>`}</button>`);
   const cache=loadCalCache(),mine=calSessions().length;
   put("#syncLine",mine?`Your calendar, read ${esc(compactAgo(Date.now()-cache.at))} <button id="syncNow">Refresh</button>`:`Built-in timetable <button id="openProfile2">Connect your calendar</button>`);
 }
@@ -1015,7 +1042,7 @@ function busRow(o,iso,cls,note){
 /* The bus to catch: its time, its route, and a ring that empties over the last hour. */
 function nextCard(o,iso,now,label,last){
   const [t,ap]=tidy(hhmmOf(o.d)),mins=Math.max(1,Math.round((o.d-now)/60000)),C=207.3,part=Math.min(1,mins/60),big=mins<60?mins:mins<600?`${Math.floor(mins/60)}:${String(mins%60).padStart(2,"0")}`:Math.round(mins/60);
-  return`<button class="nx nb ${last?"last":""} ${mins<=5?"soon":""}" data-bus="${esc(busId(o,iso))}" aria-label="${esc(`${label}, ${t} ${ap} from ${busStopLabel(o.b.from)}, in ${longSpan(mins)}`)}"><span class="hd"><span class="x"><em>${esc(label)}</em><b class="t">${esc(t)}<small> ${esc(ap)}</small></b><small class="fr0">from ${esc(busStopLabel(o.b.from))}${o.b.staff?", staff bus":""}</small></span><span class="ring"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="33"/><circle class="v" cx="38" cy="38" r="33" stroke-dasharray="${(part*C).toFixed(1)} ${C}"/></svg><span><b>${big}</b><small>${mins<60?"min":"hours"}</small></span></span></span>${lineOf(o.b,true)}</button>`;
+  return`<button class="nx nb ${last?"last":""} ${mins<=5?"soon":""}" data-bus="${esc(busId(o,iso))}" aria-label="${esc(`${label}, ${t} ${ap} from ${busStopLabel(o.b.from)}, in ${longSpan(mins)}`)}"><span class="hd"><span class="x"><em>${esc(label)}</em><b class="t">${roll(t,"nx")}<small> ${esc(ap)}</small></b><small class="fr0">from ${esc(busStopLabel(o.b.from))}${o.b.staff?", staff bus":""}</small></span><span class="ring"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="33"/><circle class="v" cx="38" cy="38" r="33" stroke-dasharray="${(part*C).toFixed(1)} ${C}"/></svg><span><b>${roll(big,"ring")}</b><small>${mins<60?"min":"hours"}</small></span></span></span>${lineOf(o.b,true)}</button>`;
 }
 /* The picture is of your ride, not of the real bus: it waits at the stop you chose,
    drives to where you are going and starts over. Nothing here is live tracking. */
@@ -1062,8 +1089,25 @@ function renderBus(){
   put("#busBody",h+(tl?`<div class="tml">${tl}</div>`:"")+`<p class="quiet small">Each time is when the bus leaves its first stop. Tap a bus to see its stops.</p>`);
 }
 /* the slim bar takes over once the big From and To have scrolled away */
-function paintBusBar(){const p=$("#busTop"),on=state.tab==="bus"&&p.getBoundingClientRect().bottom<6;$("#busBar").classList.toggle("on",on)}
-addEventListener("scroll",paintBusBar,{passive:true});
+function renderSlim(){
+  if(state.tab==="bus")return;
+  const step=(l,a,b)=>`<span class="stp"><button data-step="-1" aria-label="Previous ${l}">${ic("left")}</button><button data-step="1" aria-label="Next ${l}">${ic("right")}</button></span>`,v=state.view;let t="",x="";
+  if(state.tab==="today"){const n=nextUp(new Date());t=fmtDate(isoToday(),{weekday:"long"});if(n)x=`<button class="dy" data-class="${esc(classIdentity(n))}">${esc(isSession(n)?canonical(n.code):"Quiz")}, ${dateTime(n)<=new Date()?"on now":n.dateIso===isoToday()?esc(fmtTime(n.startTime)):n.dateIso===addDays(isoToday(),1)?"tomorrow":esc(fmtDate(n.dateIso,{weekday:"short"}))}</button>`}
+  else if(state.tab==="mess"){const k=state.meal||mealContextAt(nowMins()).key;t=`${dayName(state.messDay)}'s ${k}`;x=step("day")}
+  else if(v==="week"){t=dayName(state.day)===fmtDate(state.day,{weekday:"long"})?fmtDate(state.day,{weekday:"short",day:"numeric",month:"short"}):dayName(state.day);x=step("day")}
+  else if(v==="month"){t=fmtDate(state.month+"-01",{month:"long",year:"numeric"});x=step("month")}
+  else t=v==="courses"?"Courses":"Faculty";
+  put("#slim",`<button data-top class="x">${esc(t)}</button>${x}`);
+}
+function paintBusBar(){
+  const bus=state.tab==="bus",m=bus?$("#busTop"):state.tab==="today"?$("#todayDate"):state.tab==="mess"?$("#messTop"):$("#schedTop").hidden?$("#tab-schedule h1"):$("#schedTop"),on=m.getBoundingClientRect().bottom<6;
+  $("#busBar").classList.toggle("on",bus&&on);$("#slim").classList.toggle("on",!bus&&on);
+}
+/* the picture drifts slower than the page, and the title shrinks away into the slim bar */
+let _raf=0;
+function depth(){_raf=0;paintBusBar();if(calm())return;const y=Math.max(0,Math.min(scrollY,320)),t=$(`#tab-${state.tab}`);t.style.setProperty("--par",(y*.34).toFixed(1)+"px");t.style.setProperty("--far",Math.min(1,y/110).toFixed(3))}
+const onScroll=()=>{_raf=_raf||requestAnimationFrame(depth)};
+addEventListener("scroll",onScroll,{passive:true});
 /* after a change made from the slim bar, the list starts again from its top */
 function busChanged(dir="rise"){
   const up=$("#busBar").classList.contains("on");render();
@@ -1073,22 +1117,55 @@ function busChanged(dir="rise"){
 
 /* ---- sheets ---- */
 const sheet=$("#sheet"),sheetIn=$("#sheetIn");
-let sheetKind="",sheetArg=null,trail=[];
+let swipedAt=-1e9,sheetKind="",sheetArg=null,trail=[];
 /* Opening one sheet from another leaves a way back; the cross always closes. */
-function openSheet(kind,arg=null){
-  if(!sheet.open)trail=[];
-  else{const l=trail[trail.length-1];l&&l[0]===kind&&l[1]===arg?trail.pop():(sheetKind!==kind||sheetArg!==arg)&&trail.push([sheetKind,sheetArg])}
-  showSheet(kind,arg);
+function openSheet(kind,arg=null,from=null){
+  if(!sheet.open||sheet.classList.contains("bye")){trail=[];showSheet(kind,arg,from);return}
+  const l=trail[trail.length-1],back=l&&l[0]===kind&&l[1]===arg;back?trail.pop():(sheetKind!==kind||sheetArg!==arg)&&trail.push([sheetKind,sheetArg]);
+  showSheet(kind,arg);play(sheetIn,back?"from-l":"from-r");
 }
-function showSheet(kind,arg){
-  sheetKind=kind;sheetArg=arg;sheetIn.innerHTML=SHEETS[kind](arg);sheet.dataset.kind=kind;
-  if(!sheet.open){sheet.classList.remove("bye");sheet.showModal()}sheetIn.scrollTop=0;
+let closing=0,origin=null;
+function showSheet(kind,arg,from=null){
+  clearTimeout(closing);sheetKind=kind;sheetArg=arg;sheetIn.innerHTML=SHEETS[kind](arg);sheet.dataset.kind=kind;
+  sheet.classList.remove("bye","shrink");sheetIn.style.transform="";sheet.style.removeProperty("--bd");
+  if(!sheet.open){origin=from&&!calm()&&sheetIn.animate?{el:from,sel:["class","course","bus"].map(k=>from.dataset[k]?`[data-${k}="${CSS.escape(from.dataset[k])}"]`:"").join("")}:null;sheet.classList.toggle("morph",!!origin);sheet.showModal();if(origin)morph(origin.el,true)}
+  sheetIn.scrollTop=0;
 }
-function backSheet(){const l=trail.pop();return l?showSheet(l[0],l[1]):closeSheet()}
-function closeSheet(){
-  if(!sheet.open)return;trail=[];
-  if(calm()){sheet.close();return}
-  sheet.classList.add("bye");setTimeout(()=>{sheet.close();sheet.classList.remove("bye")},190);
+/* The card you tapped grows into the page, and the page folds back into the card. */
+function morph(el,open){
+  const o=el.getBoundingClientRect(),z=sheetIn.getBoundingClientRect(),cs=getComputedStyle(el),clear=cs.backgroundImage==="none"&&/, 0\)$|transparent/.test(cs.backgroundColor),g=document.createElement("div");
+  g.className="ghost";g.innerHTML="<i></i>";
+  if(el.matches(".card,.next,.nx,.course,.catch")){const k=el.cloneNode(true);k.removeAttribute("id");k.inert=true;Object.assign(k.style,{position:"absolute",left:0,top:0,margin:0,width:o.width+"px",height:o.height+"px",background:"none",boxShadow:"none"});g.append(k);k.animate(open?[{opacity:1},{opacity:0,offset:.32},{opacity:0}]:[{opacity:0},{opacity:0,offset:.55},{opacity:1}],{duration:open?380:270,fill:"both"})}
+  if(clear)g.style.background="var(--surf)";else{g.style.backgroundImage=cs.backgroundImage;g.style.backgroundColor=cs.backgroundColor}
+  $$(".ghost",sheet).forEach(x=>x.remove());sheet.append(g);
+  const px=(b,rad)=>({left:b.left+"px",top:b.top+"px",width:b.width+"px",height:b.height+"px",borderRadius:rad}),A=px(o,parseFloat(cs.borderRadius)?cs.borderRadius:"18px"),B=px(z,"30px 30px 0px 0px"),T={duration:open?380:270,easing:"cubic-bezier(.22,.9,.24,1)",fill:"both"},fade=(e,k)=>e.animate(k,{...T,easing:"linear"});
+  g.animate(open?[A,B]:[B,A],T);fade(g.firstChild,open?[{opacity:0},{opacity:1,offset:.5},{opacity:1}]:[{opacity:1},{opacity:0,offset:.8},{opacity:0}]);
+  /* the page fades in on top of the solid card, so nothing behind ever shows through */
+  const c=sheetIn.animate(open?[{opacity:0},{opacity:0,offset:.2},{opacity:1,offset:.72},{opacity:1}]:[{opacity:1},{opacity:0,offset:.4},{opacity:0}],{duration:T.duration,fill:open?"none":"forwards"}),f=c;
+  f.onfinish=()=>{g.remove();if(!open)setTimeout(()=>c.cancel(),60)};
+}
+function backSheet(){const l=trail.pop();if(!l)return closeSheet();showSheet(l[0],l[1]);play(sheetIn,"from-l")}
+function closeSheet(dragged=0){
+  if(!sheet.open||sheet.classList.contains("bye"))return;trail=[];
+  const end=()=>{sheet.close();sheet.classList.remove("bye","shrink","morph");sheetIn.style.transform="";sheet.style.removeProperty("--bd");origin=null};
+  if(calm())return end();
+  let el=null;if(origin&&!dragged){el=origin.el.isConnected?origin.el:$(`.tab.on ${origin.sel}`);const b=el&&el.getBoundingClientRect();if(!b||!b.width||b.bottom<20||b.top>innerHeight-90)el=null}
+  sheet.classList.add("bye");
+  if(el){sheet.classList.add("shrink");morph(el,false);closing=setTimeout(end,275);return}
+  sheetIn.style.setProperty("--y0",dragged+"px");closing=setTimeout(end,190);
+}
+{ /* pull a sheet down to close it */
+  let g=null;
+  sheetIn.addEventListener("touchstart",e=>{const t=e.touches[0],box=e.target.closest(".shot");g=e.touches.length>1||e.target.closest("input")||sheetIn.scrollTop>0||(box&&box.scrollTop>0)?null:{x:t.clientX,y:t.clientY,at:e.timeStamp,dy:0,on:false}},{passive:true});
+  sheetIn.addEventListener("touchmove",e=>{
+    if(!g)return;const t=e.touches[0],dy=t.clientY-g.y,dx=t.clientX-g.x;
+    if(!g.on){if(dy<-4||Math.abs(dx)>Math.abs(dy)+6){g=null;return}if(dy>0&&e.cancelable)e.preventDefault();if(dy<9)return;g.on=true;g.y+=9}
+    if(e.cancelable)e.preventDefault();g.dy=Math.max(0,t.clientY-g.y);sheetIn.style.transition="none";sheetIn.style.transform=`translate3d(0,${g.dy}px,0)`;sheet.style.setProperty("--bd",Math.max(.15,1-g.dy/sheetIn.offsetHeight).toFixed(2));
+  },{passive:false});
+  const up=e=>{if(!g||!g.on){g=null;return}const v=g.dy/Math.max(1,e.timeStamp-g.at),d=g.dy;g=null;swipedAt=e.timeStamp;
+    if(e.type==="touchend"&&(d>120||(v>.45&&d>30))){haptic(8);return closeSheet(d)}
+    sheetIn.style.transition="transform .28s cubic-bezier(.2,.9,.3,1.15)";sheetIn.style.transform="";sheet.style.removeProperty("--bd");setTimeout(()=>{sheetIn.style.transition=""},290)};
+  sheetIn.addEventListener("touchend",up,{passive:true});sheetIn.addEventListener("touchcancel",up,{passive:true});
 }
 const refreshSheet=()=>{if(sheet.open&&sheetKind){const y=sheetIn.scrollTop;sheetIn.innerHTML=SHEETS[sheetKind](sheetArg);sheetIn.scrollTop=y}};
 const headOf=(t,sub="")=>`<header>${trail.length?`<button class="close back" data-back aria-label="Back">${ic("left")}</button>`:""}<div class="x"><h2>${t}</h2>${sub}</div><button class="close" data-close aria-label="Close">${ic("x")}</button></header>`;
@@ -1183,6 +1260,8 @@ async function drawShare(kind){
   const text=(t,x,y,font,fill,max)=>{g.font=font;g.fillStyle=fill;let s=t;if(max)while(g.measureText(s).width>max&&s.length>2)s=s.slice(0,-2).trimEnd()+"…";g.fillText(s,x,y);return g.measureText(s).width};
   g.fillStyle=v("--bg");g.fillRect(0,0,W,H);
   const ih=W*img.height/img.width;g.drawImage(img,0,top+30-ih,W,ih);if(top+30-ih>0){g.fillStyle=v("--top");g.fillRect(0,0,W,top+31-ih)}
+  const ob=orb(skyMins()),ox=ob.x/100*W,oy=top+30-ih+ob.y/100*ih;
+  if(ob.y<50){const og=g.createRadialGradient(ox,oy,0,ox,oy,300);og.addColorStop(0,dark?"rgba(190,205,255,.35)":"rgba(255,240,190,.75)");og.addColorStop(1,"rgba(255,240,190,0)");g.fillStyle=og;g.fillRect(0,0,W,oy+30);g.fillStyle=dark?"#F4F1DE":"#FFF6D0";g.beginPath();g.arc(ox,oy,dark?33:42,0,7);g.fill()}
   const glow=g.createRadialGradient(180,130,0,180,130,620);glow.addColorStop(0,dark?"rgba(12,12,44,.62)":"rgba(255,255,255,.72)");glow.addColorStop(1,dark?"rgba(12,12,44,0)":"rgba(255,255,255,0)");g.fillStyle=glow;g.fillRect(0,0,W,top);
   g.letterSpacing="-3px";text(kind==="day"?fmtDate(state.day,{weekday:"long"}):"Timetable",P,138,"800 98px Jakarta",v("--on"));g.letterSpacing="-0.5px";
   text(kind==="day"?fmtDate(state.day,{day:"numeric",month:"long"}):mon.slice(0,7)===addDays(mon,6).slice(0,7)?`${Number(mon.slice(8))} to ${fmtDate(addDays(mon,6),{day:"numeric",month:"long"})}`:`${fmtDate(mon,{day:"numeric",month:"short"})} to ${fmtDate(addDays(mon,6),{day:"numeric",month:"short"})}`,P,198,"700 44px Jakarta",v("--on"));
@@ -1218,7 +1297,7 @@ function render(reload){
   const t=isoToday();
   if(t!==state.lastToday){state.lastToday=t;toToday()}          /* a new day always opens on itself */
   $$(".av").forEach(a=>{a.textContent=(String(state.profile.name||"").trim()[0]||"?").toUpperCase()});
-  RENDER[state.tab]();
+  RENDER[state.tab]();renderSlim();
 }
 function toToday(){const t=isoToday();state.day=t;state.month=t.slice(0,7);state.messDay=t;state.meal=null;state.busDay=null;state.earlier=false}
 function go(tab,dir="rise"){
@@ -1228,7 +1307,7 @@ function go(tab,dir="rise"){
   $$(".tab").forEach(s=>s.classList.toggle("on",s.id===`tab-${tab}`));
   $$("#nav button").forEach(b=>{const on=b.dataset.go===tab;b.classList.toggle("on",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")});
   $("#nav").style.setProperty("--i",TABS.indexOf(tab));
-  scrollAt.bus=0;render();scrollTo(0,scrollAt[tab]||0);paintBusBar();play(`#tab-${tab} .sheet`,dir);
+  scrollAt.bus=0;render();scrollTo(0,scrollAt[tab]||0);depth();play(`#tab-${tab} .sheet`,dir);
 }
 let _refreshing=false;
 /* A Google window is only ever opened from a tap, exactly as in the current app. */
@@ -1257,9 +1336,16 @@ document.addEventListener("click",e=>{
   const d=b.dataset;
   if("close"in d)return closeSheet();
   if("back"in d)return backSheet();
+  if("top"in d)return scrollTo({top:0,behavior:calm()?"auto":"smooth"});
+  if(d.step){
+    const n=Number(d.step),mess=state.tab==="mess",el=mess?"#messBody":"#schedBody";
+    if(mess)state.messDay=addDays(state.messDay,n);else if(state.view==="month")shiftMonth(n);else{state.day=addDays(state.day,n);state.month=state.day.slice(0,7)}
+    render();const seg=$(`#tab-${state.tab} .seg`).getBoundingClientRect();if(seg.bottom<0)scrollTo(0,scrollY+$(el).getBoundingClientRect().top-$("#slim").offsetHeight-2);
+    return play(el,n<0?"from-l":"from-r");
+  }
   if(d.go)return go(d.go);
   if("swap"in d){[state.busFrom,state.busTo]=[state.busTo,state.busFrom];state.earlier=false;save(KEYS.busRoute,{from:state.busFrom,to:state.busTo});haptic();return busChanged()}
-  if(d.bus)return openSheet("bus",d.bus);
+  if(d.bus)return openSheet("bus",d.bus,b);
   if(d.busday){const was=busIso();state.busDay=d.busday===busServiceDateIso()?null:d.busday;state.earlier=false;closeSheet();return busChanged(d.busday<was?"from-l":"from-r")}
 
   if(d.messgo){const v=d.messgo,m=d.mealgo||(state.tab==="today"&&b.classList.contains("row")?"breakfast":null);if(state.tab!=="mess")go("mess");state.messDay=v;state.meal=m||(v===isoToday()?null:"breakfast");render();scrollTo(0,0);return play("#messBody","from-r")}
@@ -1271,7 +1357,7 @@ document.addEventListener("click",e=>{
   if(d.share)return void openShare(d.share);
   if(d.sharekind)return void(d.sharekind!==state.shareKind&&openShare(d.sharekind));
   if(b.classList.contains("av"))return openSheet("profile");
-  if(d.class)return openSheet("class",d.class);
+  if(d.class)return openSheet("class",d.class,b);
   if(d.att)return setAtt(d.att);
   if(d.view){state.view=d.view;if(d.view==="month")state.month=state.day.slice(0,7);render();return play("#schedBody","rise")}
   if(d.day){const back=d.day<state.day;state.view="week";state.day=d.day;state.month=d.day.slice(0,7);render();return play("#schedBody",back?"from-l":"from-r")}
@@ -1286,7 +1372,7 @@ document.addEventListener("click",e=>{
     if(state[other]===d.stop)state[other]=state[mine];          /* picking the other end swaps them */
     state[mine]=d.stop;state.earlier=false;save(KEYS.busRoute,{from:state.busFrom,to:state.busTo});closeSheet();return busChanged();
   }
-  if(d.course)return openSheet("course",d.course);
+  if(d.course)return openSheet("course",d.course,b);
   if(d.fill){
     const all=loadAttendance();let n=0;
     heldSessions().filter(c=>canonical(c.code)===d.fill).forEach(c=>{const k=attendanceKey(c);if(!all[k]){all[k]="present";n++}});
@@ -1324,7 +1410,7 @@ $("#schedTop").addEventListener("touchend",e=>{if(sx==null)return;const dx=e.cha
 /* Swiping the page moves between tabs. The picture stays put and the page slides over it,
    while the yellow pill follows your finger. It keeps out of the way of scrolling, of the
    date strips (they have their own swipe), and of the phone's edge gesture. */
-const pager=$("main"),navEl=$("#nav");let sw=null,swipedAt=-1e9;
+const pager=$("main"),navEl=$("#nav");let sw=null;
 const swTargets=()=>[$(`#tab-${state.tab} .sheet`),...$$(`#tab-${state.tab} .hero>:is(h1,p,div:not(.sky))`)];
 function swDone(){const s=sw;sw=null;if(!s||!s.on)return null;navEl.classList.remove("drag");s.els.forEach(e=>{e.style.transition="";e.style.transform="";e.style.opacity=""});return s}
 pager.addEventListener("touchstart",e=>{
@@ -1347,16 +1433,45 @@ function swEnd(e){
   else{navEl.classList.remove("drag");navEl.style.setProperty("--i",s.i);s.els.forEach(el=>{el.style.transition="transform .3s cubic-bezier(.2,.9,.3,1.2),opacity .2s";el.style.transform="";el.style.opacity=""});sw=null;setTimeout(()=>s.els.forEach(el=>{if(!sw||!sw.on)el.style.transition=""}),320)}
 }
 pager.addEventListener("touchend",swEnd,{passive:true});pager.addEventListener("touchcancel",swEnd,{passive:true});
-document.addEventListener("click",e=>{if(e.timeStamp-swipedAt<350&&e.target.closest("main")){e.preventDefault();e.stopPropagation()}},true);
+document.addEventListener("click",e=>{if(e.timeStamp-swipedAt<350&&e.target.closest("main,#sheetIn")){e.preventDefault();e.stopPropagation()}},true);
+/* Pull the page down and the bus drives across while the app checks for anything new. */
+const ptr=$("#ptr");let pl=null,pulling=false;
+const pullTo=y=>{document.documentElement.style.setProperty("--pull",y+"px");const k=Math.min(1,y/62);ptr.style.setProperty("--k",k.toFixed(3));ptr.classList.toggle("on",y>4);ptr.classList.toggle("go",k>=1)};
+pager.addEventListener("touchstart",e=>{pl=e.touches.length>1||pulling||sheet.open||scrollY>0||e.target.closest("input")?null:{x:e.touches[0].clientX,y:e.touches[0].clientY,on:false,d:0}},{passive:true});
+pager.addEventListener("touchmove",e=>{
+  if(!pl)return;if(e.touches.length>1||(sw&&sw.on)){if(pl.on)pullTo(0);pl=null;return}
+  const dy=e.touches[0].clientY-pl.y,dx=e.touches[0].clientX-pl.x;
+  if(!pl.on){if(dy<-3||Math.abs(dx)>14){pl=null;return}if(dy<12||dy<Math.abs(dx)*1.6)return;pl.on=true;sw=null;document.documentElement.classList.add("held")}
+  const was=pl.d>=62;pl.d=Math.max(0,Math.min(84,(dy-12)*.46));if(pl.d>=62&&!was)haptic(8);pullTo(pl.d);
+},{passive:true});
+const letGo=e=>{const p=pl;pl=null;if(!p||!p.on)return;swipedAt=e.timeStamp;document.documentElement.classList.remove("held");const run=e.type==="touchend"&&p.d>=62;pullTo(0);if(run)pullRefresh()};
+pager.addEventListener("touchend",letGo,{passive:true});pager.addEventListener("touchcancel",letGo,{passive:true});
+async function pullRefresh(){
+  if(pulling)return;pulling=true;ptr.classList.add("on","run");document.documentElement.style.setProperty("--pull","46px");$("#ptrT").textContent="";
+  const wait=new Promise(ok=>setTimeout(ok,1300));let msg="Up to date",fresh=false;
+  try{
+    if(calSessions().length){
+      if(getSavedCalToken())msg=await refreshCalendarSchedule({silent:true})?"Calendar updated":"Couldn't reach your calendar";
+      else msg="Tap Refresh to sign in again";                    /* a pull never opens a Google window by itself */
+    }
+    const reg=await navigator.serviceWorker?.getRegistration();
+    if(reg&&navigator.onLine){await Promise.race([reg.update(),new Promise(ok=>setTimeout(ok,4000))]);fresh=!!(reg.installing||reg.waiting)}
+  }catch{if(!navigator.onLine)msg="You're offline"}
+  if(!navigator.onLine)msg="You're offline";
+  await wait;render(true);
+  if(fresh){msg="New version, opening it";const go2=()=>location.reload();navigator.serviceWorker.addEventListener("controllerchange",go2,{once:true});setTimeout(go2,5000)}
+  $("#ptrT").textContent=msg;ptr.classList.remove("run");ptr.classList.add("done");
+  setTimeout(()=>{ptr.classList.remove("on","done");pullTo(0);pulling=false},1500);
+}
 window.addEventListener("storage",e=>{if(!e.key||e.key.startsWith("classbl07")){state.profile=load(KEYS.profile,{name:""});state.notifications=load(KEYS.notifications,[]);state.dishes=new Set(load(KEYS.dishes,[]));render(true)}});
 let awayAt=0;
 document.addEventListener("visibilitychange",()=>{if(document.hidden)awayAt=Date.now();else{if(awayAt&&Date.now()-awayAt>10*60e3&&!sheet.open)toToday();render();maybeRefreshCalendar()}});
 setInterval(()=>{if(!document.hidden){render();maybeRefreshCalendar()}},20000);
 
 /* a living sky: slow clouds and birds by day, stars after dark, light on the water */
-$$(".hero").forEach(h=>h.insertAdjacentHTML("afterbegin",`<div class="sky" aria-hidden="true"><i class="cl a"></i><i class="cl b"></i><svg class="birds" viewBox="0 0 60 24"><path d="M4 12q5-6 9 0q4-6 9 0M28 6q4-5 7 0q3-5 7 0M40 18q3-4 6 0q3-4 6 0"/></svg>${[[12,3],[28,2],[45,4],[55,5],[63,16],[78,7],[90,3],[52,24]].map(([x,y],i)=>`<i class="st" style="left:${x}%;top:${y}%;animation-delay:${-i*.7}s"></i>`).join("")}<i class="shoot"></i>${[[8,34],[24,22],[39,40],[52,28],[66,38],[80,24],[91,36]].map(([x,y],i)=>`<i class="gl" style="left:${x}%;bottom:${y}px;animation-delay:${-i*.55}s"></i>`).join("")}</div>`));
+$$(".hero").forEach(h=>h.insertAdjacentHTML("afterbegin",`<div class="sky" aria-hidden="true"><div class="view"><div class="land"></div><div class="lit">${LIGHTS.map(([x,y])=>`<i style="--m:radial-gradient(ellipse 17% 13% at ${x}% ${y}%,#000 45%,transparent)"></i>`).join("")}<i></i></div><div class="orbit"><span class="orb"></span></div></div><i class="cl a"></i><i class="cl b"></i><svg class="birds" viewBox="0 0 60 24"><path d="M4 12q5-6 9 0q4-6 9 0M28 6q4-5 7 0q3-5 7 0M40 18q3-4 6 0q3-4 6 0"/></svg>${[[12,3],[28,2],[45,4],[55,5],[63,16],[78,7],[90,3],[52,24]].map(([x,y],i)=>`<i class="st" style="left:${x}%;top:${y}%;animation-delay:${-i*.7}s"></i>`).join("")}<i class="shoot"></i>${[[8,34],[24,22],[39,40],[52,28],[66,38],[80,24],[91,36]].map(([x,y],i)=>`<i class="gl" style="left:${x}%;bottom:${y}px;animation-delay:${-i*.55}s"></i>`).join("")}</div>`));
 
-state.classes=filteredClasses();announceDataChanges();
+_sky="";state.classes=filteredClasses();announceDataChanges();
 const start={today:"today",planner:"schedule",schedule:"schedule",bus:"bus",mess:"mess"}[q.get("shortcut")]||"today";
 state.tab=start;$(`#tab-${start}`).classList.remove("on");go(start);
 if(localStorage.getItem(KEYS.onboarded)!=="true"&&!load(KEYS.profile,null))openSheet("hello");

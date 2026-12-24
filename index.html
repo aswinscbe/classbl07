@@ -21,7 +21,7 @@
     (function(){var f=new URLSearchParams(location.search).get("sky"),h=new Date(),m=(h.getUTCHours()*60+h.getUTCMinutes()+330)%1440;
       document.documentElement.dataset.sky=/^(morning|afternoon|evening|night)$/.test(f||"")?f:m>=300&&m<660?"morning":m>=660&&m<1020?"afternoon":m>=1020&&m<1140?"evening":"night"})();
   </script>
-  <link rel="stylesheet" href="app.css?v=330">
+  <link rel="stylesheet" href="app.css?v=340">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -55,7 +55,9 @@
       <div class="sheet"><div id="road"></div><div id="busBody"></div></div>
     </section>
   </main>
-  <div id="busBar" role="group" aria-label="Route and day"></div>
+  <div id="busBar" class="slim" role="group" aria-label="Route and day"></div>
+  <div id="slim" class="slim" role="group" aria-label="Where you are"></div>
+  <div id="ptr" role="status"><span class="lane"><svg viewBox="0 0 74 46" aria-hidden="true"><rect x="2" y="2" width="68" height="34" rx="8" fill="#FFCB45"/><path d="M2 25h68v4H2z" fill="#C2452F"/><g fill="#5E93A6"><rect x="8" y="8" width="12" height="11" rx="2"/><rect x="24" y="8" width="12" height="11" rx="2"/><rect x="40" y="8" width="12" height="11" rx="2"/><path d="M56 8h9l3 11H56z"/></g><circle cx="18" cy="37" r="7" fill="#17211F"/><circle cx="54" cy="37" r="7" fill="#17211F"/><circle cx="18" cy="37" r="3" fill="#C9CFCB"/><circle cx="54" cy="37" r="3" fill="#C9CFCB"/></svg></span><span id="ptrT"></span></div>
 
   <nav id="nav" aria-label="Main"><button data-go="today">Today</button><button data-go="schedule">Schedule</button><button data-go="mess">Mess</button><button data-go="bus">Bus</button></nav>
 
@@ -67,6 +69,6 @@
   <script src="staff-bus-data.js?v=20260928-nova220"></script>
   <script src="exam-data.js?v=20260928-nova220"></script>
   <script src="term4-data.js?v=20260928-nova220"></script>
-  <script src="app.js?v=330"></script>
+  <script src="app.js?v=340"></script>
 </body>
 </html>
