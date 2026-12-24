@@ -696,7 +696,7 @@ const q=new URLSearchParams(location.search);
 const state={tab:"today",view:"week",classes:[],profile:load(KEYS.profile,{name:""}),notifications:load(KEYS.notifications,[]),
   day:isoToday(),month:isoToday().slice(0,7),messDay:isoToday(),meal:null,earlier:false,calError:"",
   busFrom:load(KEYS.busRoute,{}).from||"C&D Housing",busTo:load(KEYS.busRoute,{}).to||"PGP Auditorium",
-  busDay:null,reach:null,attendance:null,lastToday:isoToday(),dishes:new Set([].concat(load(KEYS.dishes,[])).filter(x=>typeof x==="string")),shareUrl:"",shareBlob:null,shareKind:"day"};
+  busDay:null,attendance:null,lastToday:isoToday(),dishes:new Set([].concat(load(KEYS.dishes,[])).filter(x=>typeof x==="string")),shareUrl:"",shareBlob:null,shareKind:"day"};
 const scrollAt={};
 function showToast(message){
   const t=$("#toast");t.textContent=message;t.classList.add("on");
@@ -979,6 +979,7 @@ function nextBus(now){
   const t=routeBuses(now,nextBusDayIso(busServiceDateIso(now)))[0];
   return t?{...t,nextDay:true}:null;
 }
+const PIC_P=['<svg viewBox="0 0 24 24"><path d="M5 17a7 7 0 0 1 14 0M2 20.5h20M12 3v4M4 9l2.4 2M20 9l-2.4 2"/></svg>','<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></svg>','<svg viewBox="0 0 24 24"><path d="M5 17a7 7 0 0 1 14 0M2 20.5h20M12 7V2.5M9.5 4.8 12 7.3l2.5-2.5"/></svg>','<svg viewBox="0 0 24 24"><path d="M19.5 14.5A8.2 8.2 0 0 1 9.5 4.5a8.2 8.2 0 1 0 10 10Z"/></svg>'];
 const PERIODS=[["Morning",720],["Afternoon",1020],["Evening",1200],["Night",9999]];
 const periodOf=b=>PERIODS.findIndex(([,end])=>serviceMinutes(b)<end);
 /* The stop you live at is whichever end of your saved route is not the Auditorium. */
@@ -992,22 +993,29 @@ function busesFor(c,now){
 function catchHtml(c){
   const now=new Date();if(!isSession(c)||c.status==="Cancelled"||dateTime(c)<=now)return"";
   const l=busesFor(c,now),o=l[l.length-1],p=l[l.length-2],home=homeStop(),t=x=>esc(fmtTime(hhmmOf(x.d)));
-  return`<h4>Getting there from ${esc(busStopLabel(home))}</h4><button class="catch" data-catch>${ic("bus")}<span class="x">${o?`<b>${t(o)} from ${esc(busStopShort(o.b.from))}${o.b.staff?", staff bus":""}</b><small>The last bus that gets you there in time.${p?` The one before is ${t(p)}.`:""}</small>`:`<b>No bus gets there in time</b><small>Nothing left on this route before ${esc(fmtTime(c.startTime))}</small>`}</span>${ic("right")}</button>`;
+  return`<h4>Getting there from ${esc(busStopLabel(home))}</h4><${o?`button data-bus="${esc(busId(o,c.dateIso,home,"PGP Auditorium"))}"`:"div"} class="catch">${ic("bus")}<span class="x">${o?`<b>${t(o)} from ${esc(busStopShort(o.b.from))}${o.b.staff?", staff bus":""}</b><small>The last bus that gets you there in time.${p?` The one before is ${t(p)}.`:""}</small>`:`<b>No bus gets there in time</b><small>Nothing left on this route before ${esc(fmtTime(c.startTime))}</small>`}</span>${o?ic("right"):""}</${o?"button":"div"}>`;
 }
-/* ---- the bus board: a day, a route, and if you like a time to be there by ---- */
+/* ---- the bus board: a day and a route ---- */
 const busIso=(now=new Date())=>state.busDay||busServiceDateIso(now);
 /* Just after midnight the buses still running belong to the night before. */
 function busDayName(iso,now=new Date()){
   const svc=busServiceDateIso(now),cal=isoToday();
   return iso===svc?(svc===cal?"Today":"Tonight"):iso===cal?"Today":iso===addDays(cal,1)?"Tomorrow":fmtDate(iso,{weekday:"short",day:"numeric",month:"short"});
 }
-const arrivesAt=o=>+o.d+travelMinutes(o.b,o.b.from,state.busTo)*60000;
-function reachAt(iso){const[h,m]=state.reach.split(":").map(Number);return+zoned(iso,"00:00")+((h*60+m<BUS_DAY_START_MIN?1440:0)+h*60+m)*60000}
-const busId=(o,iso)=>[iso,o.b.time,o.b.from,o.b.to].join("|");
+const busId=(o,iso,on=state.busFrom,off=state.busTo)=>[iso,o.b.time,o.b.from,o.b.to,on,off].join("|");
 const tiny=s=>({"Main Gate":"Gate","PGP Auditorium":"Audi"})[s]||busStopShort(s);
+function lineOf(b,full){
+  const names=routeStops(b),n=Math.max(1,names.length-1),a=names.indexOf(state.busFrom),z=names.indexOf(state.busTo),me=i=>i===a||i===z?"me":"";
+  return`<span class="rt"><span class="tk"><u style="left:${a/n*100}%;width:${(z-a)/n*100}%"></u>${names.map((_,i)=>`<i class="${me(i)}"></i>`).join("")}</span><span class="nm">${names.map((x,i)=>`<span class="${me(i)}">${esc(full?busStopShort(x):tiny(x))}</span>`).join("")}</span></span>`;
+}
 function busRow(o,iso,cls,note){
-  const names=routeStops(o.b),n=Math.max(1,names.length-1),a=names.indexOf(state.busFrom),b=names.indexOf(state.busTo),[t,ap]=tidy(hhmmOf(o.d)),me=i=>i===a||i===b?"me":"";
-  return`<button class="br ${cls}" data-bus="${esc(busId(o,iso))}" aria-label="${esc(`${t} ${ap} from ${busStopLabel(o.b.from)} to ${busStopLabel(o.b.to)}${note?", "+note:""}`)}"><span class="tm"><b class="t">${esc(t)}<small> ${esc(ap)}</small></b>${note?`<em>${esc(note)}</em>`:""}</span><span class="rt"><span class="tk"><u style="left:${a/n*100}%;width:${(b-a)/n*100}%"></u>${names.map((_,i)=>`<i class="${me(i)}"></i>`).join("")}</span><span class="nm">${names.map((x,i)=>`<span class="${me(i)}">${esc(tiny(x))}</span>`).join("")}</span></span></button>`;
+  const [t,ap]=tidy(hhmmOf(o.d));
+  return`<button class="br ${cls}" data-bus="${esc(busId(o,iso))}" aria-label="${esc(`${t} ${ap} from ${busStopLabel(o.b.from)} to ${busStopLabel(o.b.to)}${note?", "+note:""}`)}"><i class="nd"></i><span class="tm"><b class="t">${esc(t)}<small> ${esc(ap)}</small></b>${note?`<em>${esc(note)}</em>`:""}</span>${lineOf(o.b)}</button>`;
+}
+/* The bus to catch: its time, its route, and a ring that empties over the last hour. */
+function nextCard(o,iso,now,label,last){
+  const [t,ap]=tidy(hhmmOf(o.d)),mins=Math.max(1,Math.round((o.d-now)/60000)),C=207.3,part=Math.min(1,mins/60),big=mins<60?mins:mins<600?`${Math.floor(mins/60)}:${String(mins%60).padStart(2,"0")}`:Math.round(mins/60);
+  return`<button class="nx nb ${last?"last":""} ${mins<=5?"soon":""}" data-bus="${esc(busId(o,iso))}" aria-label="${esc(`${label}, ${t} ${ap} from ${busStopLabel(o.b.from)}, in ${longSpan(mins)}`)}"><span class="hd"><span class="x"><em>${esc(label)}</em><b class="t">${esc(t)}<small> ${esc(ap)}</small></b><small class="fr0">from ${esc(busStopLabel(o.b.from))}${o.b.staff?", staff bus":""}</small></span><span class="ring"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="33"/><circle class="v" cx="38" cy="38" r="33" stroke-dasharray="${(part*C).toFixed(1)} ${C}"/></svg><span><b>${big}</b><small>${mins<60?"min":"hours"}</small></span></span></span>${lineOf(o.b,true)}</button>`;
 }
 /* The picture is of your ride, not of the real bus: it waits at the stop you chose,
    drives to where you are going and starts over. Nothing here is live tracking. */
@@ -1027,31 +1035,31 @@ function renderBus(){
   const now=new Date(),svc=busServiceDateIso(now),iso=busIso(now),live=iso===svc,day=routeBuses(now,iso),n=live?nextBus(now):day[0]?{...day[0]}:null;
   put("#busTop",`<div class="bar glass pick"><button data-pick="from"><span>From</span><b>${esc(busStopLabel(state.busFrom))}${ic("down")}</b></button><button class="swap" data-swap aria-label="Swap From and To">${ic("swap")}</button><button data-pick="to"><span>To</span><b>${esc(busStopLabel(state.busTo))}${ic("down")}</b></button></div>`);
   put("#busBar",`<button data-pick="from" aria-label="From ${esc(busStopLabel(state.busFrom))}, change">${esc(busStopLabel(state.busFrom))}</button><button class="sw" data-swap aria-label="Swap From and To">${ic("swap")}</button><button data-pick="to" aria-label="To ${esc(busStopLabel(state.busTo))}, change">${esc(busStopLabel(state.busTo))}</button><button class="dy" data-sheet="busday" aria-label="${esc(busDayName(iso,now))}, change day">${esc(busDayName(iso,now))}</button>`);
-  const tm=addDays(svc,1),other=iso!==svc&&iso!==tm;
+  const tm=addDays(svc,1),other=iso!==svc&&iso!==tm,at=x=>esc(fmtTime(hhmmOf(x.d)));
   let h=`<div class="seg" id="busSeg"><button data-busday="${svc}" class="${live?"on":""}" aria-pressed="${live}">${busDayName(svc,now)}</button><button data-busday="${tm}" class="${iso===tm?"on":""}" aria-pressed="${iso===tm}">${busDayName(tm,now)}</button><button data-sheet="busday" class="${other?"on":""}" aria-pressed="${other}">${other?esc(busDayName(iso,now)):"Pick a day"}</button></div>`;
-  if(!n){put("#road",roadSvg(null));put("#busBody",h+`<div class="nobus"><b>No direct bus</b><span>${esc(state.busFrom===state.busTo?"From and To are the same stop.":"Nothing runs between these two stops. Try another pair.")}</span></div>`);return}
-  /* the last bus that still makes it */
-  const by=state.reach?reachAt(iso):0,ok=state.reach?day.filter(o=>o.d>now&&arrivesAt(o)<=by):[],best=ok[ok.length-1];
-  put("#road",roadSvg((best||n).b));
-  h+=`<div class="ctl">`;
-  h+=state.reach?`<div class="reach ${best?"":"none"}"><button class="x" data-sheet="reach"><small>Reach ${esc(busStopLabel(state.busTo))} by ${esc(fmtTime(state.reach))}</small><b>${best?`Latest: ${esc(fmtTime(hhmmOf(best.d)))}, ${esc(busStopShort(best.b.from))}`:"No bus gets there in time"}</b></button><button class="cl" id="reachOff" aria-label="Clear the time">${ic("x")}</button></div>`
-    :`<button class="ask" data-sheet="reach">${ic("clock")}<span>I need to reach by…</span></button>`;
-    const info=busDayInfo(iso),gone=live?day.filter(x=>x.d<=now):[],prev=gone[gone.length-1],ago=prev?enRouteMinutes(prev.b,state.busFrom,now):0,end=day[day.length-1];
-  h+=(gone.length?`<button class="earlier" id="earlier" aria-expanded="${state.earlier}" aria-label="${state.earlier?"Hide":"Show"} ${gone.length} earlier buses">${state.earlier?"Hide":"Earlier"}${state.earlier?"":` <b>${gone.length}</b>`}</button>`:"")+"</div>";
+  put("#road",roadSvg(n&&n.b));
+  if(!n){put("#busBody",h+`<div class="nobus"><b>No direct bus</b><span>${esc(state.busFrom===state.busTo?"From and To are the same stop.":"Nothing runs between these two stops. Try another pair.")}</span></div>`);return}
+  const info=busDayInfo(iso),gone=live?day.filter(x=>x.d<=now):[],ahead=live?day.filter(x=>x.d>now):day,prev=gone[gone.length-1],ago=prev?enRouteMinutes(prev.b,state.busFrom,now):0,end=day[day.length-1],night=nowMins()>=1020||nowMins()<BUS_DAY_START_MIN;
   if(info)h+=`<div class="left"><span><b>${esc(info.label)}</b> special timetable</span></div>`;
-  if(prev&&ago)h+=`<div class="left"><span><b>${esc(fmtTime(hhmmOf(prev.d)))}</b> left ${esc(busStopLabel(prev.b.from))} ${ago} min ago</span></div>`;
-  const ahead=live?day.filter(x=>x.d>now):day,late=nowMins()>=1020||nowMins()<BUS_DAY_START_MIN;
-  const lastLine=live&&ahead.length&&late?`<div class="lastb ${ahead.length===1?"fin":""}"><span>Last bus tonight</span><b>${ahead.length===1?"This is the one":`${esc(fmtTime(hhmmOf(end.d)))}, ${esc(busStopShort(end.b.from))}`}</b></div>`:"";
-  const shown=state.earlier?day:ahead;let p=live&&!state.earlier&&ahead[0]?periodOf(ahead[0].b):-1;
-  shown.forEach(x=>{
-    const k=periodOf(x.b),past=live&&x.d<=now,isNext=live&&!n.nextDay&&x.b===n.b,miss=state.reach&&!past&&arrivesAt(x)>by;
-    if(k!==p){h+=`<h3 class="dp">${PERIODS[k][0]}</h3>`;p=k}
-    const note=[x===best?(isNext?`Latest, in ${longSpan((x.d-now)/60000)}`:"Latest in time"):isNext?`in ${longSpan((x.d-now)/60000)}`:past?(x===prev&&ago?`${ago} min ago`:"Gone"):miss?"Too late":"",x.b.staff?"Staff bus":"",x===end&&!past&&x!==best&&!miss?"Last bus":""].filter(Boolean).slice(0,2).join(", ");
-    h+=busRow(x,iso,`${isNext?"k nb":""} ${past?"past":""} ${miss?"miss":""} ${x===best?"best":""}`,note);
-    if(isNext)h+=lastLine;
+  if(prev&&ago)h+=`<div class="left"><span><b>${at(prev)}</b> left ${esc(busStopLabel(prev.b.from))} ${ago} min ago</span></div>`;
+  const ti=nextBusDayIso(svc),first=live&&ahead.length<2?(ahead.length?routeBuses(now,ti)[0]:n):null,tw=busDayName(ti,now).toLowerCase();
+  if(live&&ahead.length)h+=nextCard(ahead[0],iso,now,ahead.length===1?`Last bus ${night?"tonight":"today"}`:"Next bus",ahead.length===1);
+  else if(live)h+=nextCard(n,ti,now,`First bus ${tw}`,false);
+  else h+=`<div class="dh"><div><h3>${day.length} bus${day.length===1?"":"es"}</h3><p>First ${at(day[0])}, last ${at(end)}</p></div></div>`;
+  /* the day as one line, top to bottom; long waits are said out loud */
+  const rest=live?ahead.slice(1):day,shown=state.earlier?[...gone,...rest]:rest;let p=-1,was=null,tl="";
+  if(gone.length)tl+=`<button class="ev" id="earlier" aria-expanded="${state.earlier}"><i class="nd"></i>${state.earlier?"Hide":"Show"} ${gone.length} earlier bus${gone.length===1?"":"es"}${ic("down")}</button>`;
+  shown.forEach((x,i)=>{
+    const k=periodOf(x.b),past=live&&x.d<=now,before=i?shown[i-1]:live&&!state.earlier?ahead[0]:null,wait=before&&!(live&&before.d<=now&&x.d>now)?(x.d-before.d)/60000:0;
+    if(live&&state.earlier&&!past&&!was){tl+=`<p class="nowl"><i class="nd"></i>Now, ${esc(fmtTime(minsToTimeStr(nowMins())))}</p>`;was=1}
+    if(wait>=90)tl+=`<p class="gap"><i class="nd"></i>No bus for ${esc(longSpan(wait))}</p>`;
+    if(k!==p){tl+=`<h3 class="pd"><i class="nd">${PIC_P[k]}</i>${PERIODS[k][0]}</h3>`;p=k}
+    const isEnd=x===end&&!past;
+    tl+=busRow(x,iso,`${past?"past":""} ${isEnd?"end":""}`,[past?(x===prev&&ago?`${ago} min ago`:"Gone"):"",x.b.staff&&!past?"Staff bus":"",isEnd?"Last bus":""].filter(Boolean).slice(0,2).join(", "));
   });
-  if(live&&!ahead.length){const ti=nextBusDayIso(svc);h+=`<h3 class="dp">No more buses ${svc===isoToday()?"today":"tonight"}. First one ${busDayName(ti,now).toLowerCase()}<button class="see" data-busday="${ti}">See all</button></h3>`+busRow(n,ti,"k nb",`in ${longSpan((n.d-now)/60000)}`)}
-  put("#busBody",h+`<p class="quiet small">Each time is when the bus leaves its first stop. Tap a bus to see its stops.</p>`);
+  if(live&&state.earlier&&!was&&gone.length)tl+=`<p class="nowl"><i class="nd"></i>Now, ${esc(fmtTime(minsToTimeStr(nowMins())))}</p>`;
+  if(first)tl+=`<button class="ev nxd" data-busday="${ti}"><i class="nd"></i><span class="x">${ahead.length?`Then ${at(first)} ${tw}`:`All buses ${tw}`}</span>${ic("right")}</button>`;
+  put("#busBody",h+(tl?`<div class="tml">${tl}</div>`:"")+`<p class="quiet small">Each time is when the bus leaves its first stop. Tap a bus to see its stops.</p>`);
 }
 /* the slim bar takes over once the big From and To have scrolled away */
 function paintBusBar(){const p=$("#busTop"),on=state.tab==="bus"&&p.getBoundingClientRect().bottom<6;$("#busBar").classList.toggle("on",on)}
@@ -1106,23 +1114,17 @@ const SHEETS={
     return headOf(which==="from"?"Where from?":"Where to?")+`<div class="stops">${BUS_STOPS.map(s=>`<button data-stop="${esc(s)}" class="${s===cur?"on":""}" aria-pressed="${s===cur}">${esc(busStopLabel(s))}${s===cur?ic("check"):""}</button>`).join("")}</div>`;
   },
   bus(id){
-    const [iso,time,from,to]=id.split("|"),b=busesForDate(iso).find(x=>x.time===time&&x.from===from&&x.to===to);if(!b)return headOf("This bus is not on the timetable");
-    const now=new Date(),d=serviceDepartureAt(b,state.busFrom,now,iso),names=routeStops(b),a=names.indexOf(state.busFrom),z=names.indexOf(state.busTo),wait=travelMinutes(b,b.from,state.busFrom),ride=travelMinutes(b,state.busFrom,state.busTo),cal=isoFromDate(d),w=dayName(cal),mins=(d-now)/60000;
+    const [iso,time,from,to,on,off]=id.split("|"),b=busesForDate(iso).find(x=>x.time===time&&x.from===from&&x.to===to);if(!b)return headOf("This bus is not on the timetable");
+    const now=new Date(),d=serviceDepartureAt(b,on,now,iso),names=routeStops(b),a=names.indexOf(on),z=names.indexOf(off),wait=travelMinutes(b,b.from,on),ride=travelMinutes(b,on,off),cal=isoFromDate(d),w=dayName(cal),mins=(d-now)/60000;
     const full=fmtDate(cal,{weekday:"long",day:"numeric",month:"long"}),when=`${w==="Today"||w==="Tomorrow"?w+", ":""}${full}`;
     return headOf(`${esc(fmtTime(hhmmOf(d)))} from ${esc(busStopLabel(b.from))}`,`<p class="when">${esc(when)}</p>`)
       +`<div class="chips">${mins>0&&mins<720?`<span>Leaves in ${esc(longSpan(mins))}</span>`:mins<=0?"<span>Already left</span>":""}<span>About ${ride} min ride</span>${b.staff?"<span>Staff bus</span>":""}${isLastBus(b,iso)?"<span>Last one this way</span>":""}</div>`
       +`<div class="jr">${names.map((s,i)=>`<div class="${i===a||i===z?"me":""} ${i>=a&&i<z?"go":""} ${i<a||i>z?"off":""}"><i></i><b>${esc(busStopLabel(s))}</b><span>${i===a?(wait?`Get on, about ${wait} min after it starts`:"Get on here"):i===z?"Get off here":!i?`Starts ${esc(fmtTime(hhmmOf(d)))}`:""}</span></div>`).join("")}</div>`
-      +`<button class="wide main" id="busSend" data-text="${esc(`Bus at ${fmtTime(hhmmOf(d))} from ${busStopLabel(b.from)}, ${full}. Get on at ${busStopLabel(state.busFrom)}, get off at ${busStopLabel(state.busTo)}.`)}">${ic("share")}Send to a friend</button>`;
+      +`<button class="wide main" id="busSend" data-text="${esc(`Bus at ${fmtTime(hhmmOf(d))} from ${busStopLabel(b.from)}, ${full}. Get on at ${busStopLabel(on)}, get off at ${busStopLabel(off)}.`)}">${ic("share")}Send to a friend</button>`;
   },
   busday(){
     const now=new Date(),svc=busServiceDateIso(now),cur=busIso(now);
     return headOf("Buses on which day?")+`<div class="dg">${Array.from({length:14},(_,i)=>{const d=addDays(svc,i),nm=busDayName(d,now),word=/^(Today|Tomorrow|Tonight)$/.test(nm);return`<button data-busday="${d}" class="${d===cur?"on":""}" aria-pressed="${d===cur}"><span>${word?nm:esc(fmtDate(d,{weekday:"short"}))}</span><b>${Number(d.slice(8))}</b><small>${busDayInfo(d)?"Special":esc(fmtDate(d,{month:"short"}))}</small></button>`}).join("")}</div>`;
-  },
-  reach(){
-    const now=new Date(),iso=busIso(now),teach=["PGP Auditorium","Arjuna Statue"].includes(state.busTo),cl=teach?onDay(iso).filter(c=>c.status!=="Cancelled"&&dateTime(c)>now):[];
-    return headOf(`Reach ${esc(busStopLabel(state.busTo))} by`,`<p class="when">${esc(busDayName(iso,now))}. The app marks the latest bus that gets you there.</p>`)
-      +(cl.length?`<h4>In time for a class</h4><div class="surf rc">${cl.map(c=>`<button data-reach="${c.startTime}" class="${state.reach===c.startTime?"on":""}"><i style="background:${colorFor(c.code)}"></i><b>${esc(nameOf(c))}</b><span>${esc(fmtTime(c.startTime))}</span></button>`).join("")}</div>`:"")
-      +`<h4>${cl.length?"Or any time":"Choose a time"}</h4><form id="reachForm"><input type="time" id="reachIn" value="${esc(state.reach||(iso===busServiceDateIso(now)?minsToTimeStr(Math.min(1425,Math.ceil((nowMins()+45)/15)*15)):"12:00"))}" aria-label="Time to be there" required><button>Show</button></form>`;
   },
   course(code){
     const now=new Date(),g=courseList(now).find(x=>x.code===code);if(!g)return headOf("Course not found");
@@ -1218,15 +1220,15 @@ function render(reload){
   $$(".av").forEach(a=>{a.textContent=(String(state.profile.name||"").trim()[0]||"?").toUpperCase()});
   RENDER[state.tab]();
 }
-function toToday(){const t=isoToday();state.day=t;state.month=t.slice(0,7);state.messDay=t;state.meal=null;state.busDay=null;state.reach=null;state.earlier=false}
-function go(tab){
+function toToday(){const t=isoToday();state.day=t;state.month=t.slice(0,7);state.messDay=t;state.meal=null;state.busDay=null;state.earlier=false}
+function go(tab,dir="rise"){
   if(!TABS.includes(tab))tab="today";
   if(tab===state.tab&&$(`#tab-${tab}`).classList.contains("on")){scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});return}
   scrollAt[state.tab]=scrollY;state.tab=tab;toToday();scrollAt.schedule=scrollAt.mess=0;   /* tabs open on today */
   $$(".tab").forEach(s=>s.classList.toggle("on",s.id===`tab-${tab}`));
   $$("#nav button").forEach(b=>{const on=b.dataset.go===tab;b.classList.toggle("on",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")});
   $("#nav").style.setProperty("--i",TABS.indexOf(tab));
-  scrollAt.bus=0;render();scrollTo(0,scrollAt[tab]||0);paintBusBar();play(`#tab-${tab} .sheet`,"rise");
+  scrollAt.bus=0;render();scrollTo(0,scrollAt[tab]||0);paintBusBar();play(`#tab-${tab} .sheet`,dir);
 }
 let _refreshing=false;
 /* A Google window is only ever opened from a tap, exactly as in the current app. */
@@ -1256,11 +1258,10 @@ document.addEventListener("click",e=>{
   if("close"in d)return closeSheet();
   if("back"in d)return backSheet();
   if(d.go)return go(d.go);
-  if("catch"in d){const h=homeStop();state.busFrom=h;state.busTo="PGP Auditorium";state.earlier=false;save(KEYS.busRoute,{from:h,to:state.busTo});const c=state.classes.find(x=>classIdentity(x)===sheetArg);closeSheet();if(state.tab!=="bus")go("bus");if(c){state.busDay=c.dateIso===busServiceDateIso()?null:c.dateIso;state.reach=c.startTime}return busChanged()}
   if("swap"in d){[state.busFrom,state.busTo]=[state.busTo,state.busFrom];state.earlier=false;save(KEYS.busRoute,{from:state.busFrom,to:state.busTo});haptic();return busChanged()}
   if(d.bus)return openSheet("bus",d.bus);
   if(d.busday){const was=busIso();state.busDay=d.busday===busServiceDateIso()?null:d.busday;state.earlier=false;closeSheet();return busChanged(d.busday<was?"from-l":"from-r")}
-  if(d.reach){state.reach=d.reach;closeSheet();return busChanged()}
+
   if(d.messgo){const v=d.messgo,m=d.mealgo||(state.tab==="today"&&b.classList.contains("row")?"breakfast":null);if(state.tab!=="mess")go("mess");state.messDay=v;state.meal=m||(v===isoToday()?null:"breakfast");render();scrollTo(0,0);return play("#messBody","from-r")}
   if(d.dish){
     const id=dishId(d.dish),had=state.dishes.has(id);had?state.dishes.delete(id):state.dishes.add(id);save(KEYS.dishes,[...state.dishes]);haptic();render();
@@ -1297,7 +1298,6 @@ document.addEventListener("click",e=>{
   switch(b.id){
     case"toToday":{const back=isoToday()<(state.tab==="mess"?state.messDay:state.day);toToday();render();scrollTo(0,0);return play(state.tab==="mess"?"#messBody":"#schedBody",back?"from-l":"from-r")}
     case"shareGo":return void shareGo();
-    case"reachOff":state.reach=null;return busChanged();
     case"busSend":{const text=d.text;if(navigator.share)navigator.share({text}).catch(()=>{});else navigator.clipboard?.writeText(text).then(()=>showToast("Copied. Paste it to a friend"));return}
     case"earlier":state.earlier=!state.earlier;return render();
     case"openChanges":return openChanges();
@@ -1311,7 +1311,6 @@ document.addEventListener("click",e=>{
 });
 function openChanges(){openSheet("changes");state.notifications.forEach(n=>n.read=true);save(KEYS.notifications,state.notifications);render()}
 document.addEventListener("submit",e=>{
-  if(e.target.id==="reachForm"){e.preventDefault();const v=$("#reachIn").value;if(!v)return;state.reach=v;closeSheet();return busChanged()}
   if(e.target.id!=="nameForm")return;e.preventDefault();
   const name=$("#nameIn").value.trim();if(!name){$("#nameIn").focus();return}
   state.profile={...load(KEYS.profile,{}),name};save(KEYS.profile,state.profile);localStorage.setItem(KEYS.onboarded,"true");render();
@@ -1322,6 +1321,33 @@ sheet.addEventListener("cancel",e=>{e.preventDefault();backSheet()});
 let sx=null,sy=0;
 $("#schedTop").addEventListener("touchstart",e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
 $("#schedTop").addEventListener("touchend",e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;sx=null;if(Math.abs(dx)<44||Math.abs(dy)>Math.abs(dx))return;state.view==="month"?shiftMonth(dx<0?1:-1):shiftDay(dx<0?7:-7)},{passive:true});
+/* Swiping the page moves between tabs. The picture stays put and the page slides over it,
+   while the yellow pill follows your finger. It keeps out of the way of scrolling, of the
+   date strips (they have their own swipe), and of the phone's edge gesture. */
+const pager=$("main"),navEl=$("#nav");let sw=null,swipedAt=-1e9;
+const swTargets=()=>[$(`#tab-${state.tab} .sheet`),...$$(`#tab-${state.tab} .hero>:is(h1,p,div:not(.sky))`)];
+function swDone(){const s=sw;sw=null;if(!s||!s.on)return null;navEl.classList.remove("drag");s.els.forEach(e=>{e.style.transition="";e.style.transform="";e.style.opacity=""});return s}
+pager.addEventListener("touchstart",e=>{
+  swDone();const t=e.touches[0];
+  if(e.touches.length>1||sheet.open||t.clientX<24||t.clientX>innerWidth-24||e.target.closest("#schedTop,#messTop,input,.tr"))return;
+  sw={x:t.clientX,y:t.clientY,at:e.timeStamp,dx:0,on:false,i:TABS.indexOf(state.tab)};
+},{passive:true});
+pager.addEventListener("touchmove",e=>{
+  if(!sw)return;if(e.touches.length>1){const i=sw.i;swDone();navEl.style.setProperty("--i",i);return}
+  const t=e.touches[0],dx=t.clientX-sw.x,dy=t.clientY-sw.y;
+  if(!sw.on){if(Math.abs(dy)>10&&Math.abs(dy)*1.4>Math.abs(dx)){sw=null;return}if(Math.abs(dx)<14||Math.abs(dx)<Math.abs(dy)*1.7)return;sw.on=true;sw.els=swTargets();navEl.classList.add("drag")}
+  const edge=(dx>0&&!sw.i)||(dx<0&&sw.i===TABS.length-1),w=pager.clientWidth,x=edge?dx*.18:dx*.62;sw.dx=dx;sw.edge=edge;
+  sw.els.forEach(el=>{el.style.transition="none";el.style.transform=`translate3d(${x}px,0,0)`;el.style.opacity=edge?1:Math.max(.25,1-Math.abs(dx)/w*.9)});
+  navEl.style.setProperty("--i",sw.i-(edge?dx*.1:dx)/w);
+},{passive:true});
+function swEnd(e){
+  if(!sw)return;if(!sw.on){sw=null;return}
+  swipedAt=e.timeStamp;const fast=Math.abs(sw.dx)/Math.max(1,e.timeStamp-sw.at)>.28&&Math.abs(sw.dx)>36,w=pager.clientWidth,ok=e.type==="touchend"&&!sw.edge&&(fast||Math.abs(sw.dx)>w*.3),to=TABS[sw.i+(sw.dx<0?1:-1)],s=sw;
+  if(ok){swDone();haptic(8);go(to,s.dx<0?"from-r":"from-l")}
+  else{navEl.classList.remove("drag");navEl.style.setProperty("--i",s.i);s.els.forEach(el=>{el.style.transition="transform .3s cubic-bezier(.2,.9,.3,1.2),opacity .2s";el.style.transform="";el.style.opacity=""});sw=null;setTimeout(()=>s.els.forEach(el=>{if(!sw||!sw.on)el.style.transition=""}),320)}
+}
+pager.addEventListener("touchend",swEnd,{passive:true});pager.addEventListener("touchcancel",swEnd,{passive:true});
+document.addEventListener("click",e=>{if(e.timeStamp-swipedAt<350&&e.target.closest("main")){e.preventDefault();e.stopPropagation()}},true);
 window.addEventListener("storage",e=>{if(!e.key||e.key.startsWith("classbl07")){state.profile=load(KEYS.profile,{name:""});state.notifications=load(KEYS.notifications,[]);state.dishes=new Set(load(KEYS.dishes,[]));render(true)}});
 let awayAt=0;
 document.addEventListener("visibilitychange",()=>{if(document.hidden)awayAt=Date.now();else{if(awayAt&&Date.now()-awayAt>10*60e3&&!sheet.open)toToday();render();maybeRefreshCalendar()}});
