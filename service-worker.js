@@ -1,9 +1,9 @@
 /* Offline copy of the app. Same file name and address as the old app's worker, so
    installed copies pick the new design up by themselves. Bump V with every release. */
-const V="bl07-350";
+const V="bl07-360";
 const DATA="?v=20260928-nova220";
-const FILES=["./","app.css?v=350","app.js?v=350","manifest.webmanifest","sky-morning.webp?v=341","sky-afternoon.webp?v=341","sky-evening.webp?v=341","sky-night.webp?v=341","sky-dusk.webp?v=341","sky-mask.webp?v=341",
-  "campus-data.js"+DATA,"staff-bus-data.js"+DATA,"exam-data.js?v=350","term4-data.js"+DATA,"fonts/inter-latin.woff2","fonts/jakarta-latin.woff2","icons/icon-192.png","icons/favicon-32.png","icons/apple-touch-icon.png"];
+const FILES=["./","app.css?v=360","app.js?v=360","manifest.webmanifest","sky-morning.webp?v=341","sky-afternoon.webp?v=341","sky-evening.webp?v=341","sky-night.webp?v=341","sky-dusk.webp?v=341","sky-mask.webp?v=341",
+  "campus-data.js?v=360","staff-bus-data.js"+DATA,"exam-data.js?v=350","term4-data.js?v=360","fonts/inter-latin.woff2","fonts/jakarta-latin.woff2","icons/icon-192.png","icons/favicon-32.png","icons/apple-touch-icon.png"];
 const OLD=new URL("classic/",self.registration.scope).pathname;
 self.addEventListener("install",e=>e.waitUntil(caches.open(V).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:"reload"})))).then(()=>self.skipWaiting())));
 /* The old design keeps its own cache (bl07classic); everything else here is outdated. */

@@ -84,7 +84,15 @@ window.CAMPUS_DATA = {
   messMeta: {
     label:"December 2026",
     effectiveIso:"2026-12-01",
-    note:"Menu is tentative \u2014 items change with market availability."
+    note:"Menu is tentative \u2014 items change with market availability.",
+    /* Infrastructure Committee mail, 14 December 2026. Change id when the text changes. */
+    notice:{id:"p5-closed-20261215",from:"2026-12-15",title:"Phase 5 mess is closed",text:"Eat at J Mess or H Mess until further notice. The night canteen is closed too. The truckshop is open."}
+  },
+  /* Special meals, one date at a time. They replace that meal in the weekly menu.
+     Christmas: Infrastructure Committee mail, 24 December 2026. */
+  messByDate: {
+    "2026-12-25":{lunch:{special:"Christmas lunch",note:"A special menu from the Infrastructure Committee",mains:["Chicken 65","Paneer kofta"],
+      courses:[["Starters",["Chicken 65","Gobi 65","Shev puri"]],["Main course",["Wheat paratha","Aloo bhujia","Basmati mutter pulav","Mirchi ka salan","Navratan dal","Paneer kofta","Pineapple raita"]],["Dessert, drink",["Plum cake","Badam milk"]]]}}
   },
   /* IIM Kozhikode students' mess, December 2026 sheet.
 
