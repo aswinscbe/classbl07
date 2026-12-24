@@ -2,7 +2,7 @@
    Shared rules first, taken from classic/app.js as they are; the interface follows. */
 (() => {
 "use strict";
-const KEYS={profile:"classbl07-nova-profile-v1",snapshot:"classbl07-nova-snapshot-v1",notifications:"classbl07-nova-notifications-v1",onboarded:"bl07_onboarded_v2",busRoute:"classbl07-nova-bus-route-v1",leavingSoon:"classbl07-nova-leaving-soon-v1",attendance:"classbl07-nova-attendance-v1"};
+const KEYS={profile:"classbl07-nova-profile-v1",snapshot:"classbl07-nova-snapshot-v1",notifications:"classbl07-nova-notifications-v1",onboarded:"bl07_onboarded_v2",busRoute:"classbl07-nova-bus-route-v1",leavingSoon:"classbl07-nova-leaving-soon-v1",attendance:"classbl07-nova-attendance-v1",dishes:"classbl07-nova-dishes-v1"};
 const COURSE_COLORS={SM:"#4a90d9",DBST:"#3b4ea8",AIB:"#7c5cd6",OS:"#a855c7",CV:"#d1479b",PM:"#c2415c",POM:"#d4632f",CB:"#c8961a",SBM:"#8a9b2e",NWW:"#4fa54f",MAAS:"#1f7a4d",ACC:"#2fb896",IS:"#35b8c4",MBGAI:"#e3b65c",FSA:"#5ab0e8",MFSA:"#b88ae8",GC:"#ef7a66",SI:"#43bd94",EPIS:"#ec86bd"};
 const HOLIDAYS=Object.freeze({"2026-08-15":"Independence Day",...(window.TERM4_HOLIDAYS||{})});
 const SESSION_KINDS={
@@ -63,6 +63,7 @@ function zoned(iso,hhmm="12:00"){
   const guess=new Date(`${iso}T${hhmm}:00Z`);
   return new Date(guess.getTime()-tzOffsetMinutes(guess)*60000);
 }
+const calm=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function haptic(ms=12){try{navigator.vibrate?.(ms)}catch(e){}}
 const canonical=c=>String(c||"").toUpperCase().replace(/^NWLB$/,"NWW").split("-")[0];
@@ -695,7 +696,7 @@ const q=new URLSearchParams(location.search);
 const state={tab:"today",view:"week",classes:[],profile:load(KEYS.profile,{name:""}),notifications:load(KEYS.notifications,[]),
   day:isoToday(),month:isoToday().slice(0,7),messDay:isoToday(),meal:null,earlier:false,calError:"",
   busFrom:load(KEYS.busRoute,{}).from||"C&D Housing",busTo:load(KEYS.busRoute,{}).to||"PGP Auditorium",
-  attendance:null,lastToday:isoToday()};
+  attendance:null,lastToday:isoToday(),dishes:new Set([].concat(load(KEYS.dishes,[])).filter(x=>typeof x==="string")),shareUrl:"",shareBlob:null,shareKind:"day"};
 const scrollAt={};
 function showToast(message){
   const t=$("#toast");t.textContent=message;t.classList.add("on");
@@ -708,6 +709,8 @@ const I={
   left:'<path d="m14.5 5-7 7 7 7"/>',right:'<path d="m9.5 5 7 7-7 7"/>',down:'<path d="m6 9.5 6 6 6-6"/>',
   swap:'<path d="M4 8h15l-4-4M20 16H5l4 4"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',
   cal:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',refresh:'<path d="M20 11a8 8 0 1 0-2.3 6M20 5v6h-6"/>',
+  heart:'<path d="M12 20S4 15.2 4 9.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.4C20 15.2 12 20 12 20Z"/>',bus:'<rect x="4" y="4" width="16" height="13" rx="3"/><path d="M4 11h16M8 17v2.5M16 17v2.5M8 14h.01M16 14h.01"/>',
+  book:'<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5zM5 20.5A2.5 2.5 0 0 0 7.5 21H19"/>',
   share:'<path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const addDays=(iso,n)=>{const d=zoned(iso,"12:00");d.setDate(d.getDate()+n);return isoFromDate(d)};
@@ -739,6 +742,27 @@ function paintSky(){
   if(r.dataset.sky!==p){r.dataset.sky=p;$('meta[name="theme-color"]').content=BAR[p]}
 }
 
+/* ---- what changed, said on the class itself ---- */
+const _usual=new WeakMap();
+function usualRoom(c){
+  let m=_usual.get(state.classes);
+  if(!m){const n={};state.classes.filter(isSession).forEach(x=>{const k=canonical(x.code),r=roomText(x);if(r)((n[k]=n[k]||{})[r]=(n[k][r]||0)+1)});
+    m={};for(const k in n){const [a,b]=Object.entries(n[k]).sort((x,y)=>y[1]-x[1]);if(!b||a[1]>=b[1]*2)m[k]=a[0]}_usual.set(state.classes,m)}
+  return m[canonical(c.code)]||"";
+}
+function tagsOf(c){
+  if(c.status==="Cancelled")return[["bad","Cancelled"]];
+  if(!isSession(c)||dateTime(c,"endTime")<=new Date())return[];
+  const id=classIdentity(c),mine=state.notifications.filter(n=>n.classId===id),out=[],mv=mine.find(n=>n.type==="moved"),was=mv&&/^Was (.+?) — now /.exec(mv.text);
+  if(mv)out.push(["warn",was?`Moved, was ${was[1].replace(" · ",", ")}`:"Moved"]);
+  const room=roomText(c),usual=usualRoom(c);
+  if(room&&usual&&room!==usual)out.push(["warn",`In ${room}, not the usual ${usual}`]);
+  else if(room&&mine.some(n=>n.type==="venue"))out.push(["warn",`Room changed to ${room}`]);
+  if(!out.length&&mine.some(n=>n.type==="added"))out.push(["new","Newly added"]);
+  return out;
+}
+const tagHtml=c=>{const t=tagsOf(c);return t.length?`<span class="tags">${t.map(([k,x])=>`<i class="tag ${k}">${esc(x)}</i>`).join("")}</span>`:""};
+
 /* ---- Today ---- */
 function nextUp(now){
   return state.classes.filter(c=>c.status!=="Cancelled"&&dateTime(c,"endTime")>now).sort((a,b)=>dateTime(a)-dateTime(b))[0]||null;
@@ -750,8 +774,27 @@ function dayWord(iso){
 function markWord(c){const m=attendanceOf(c);return m==="present"?"Attended":m==="absent"?"Missed":"Done"}
 function classRow(c,now){
   const [t,ap]=tidy(c.startTime),done=dateTime(c,"endTime")<=now,off=c.status==="Cancelled";
-  const sub=off?"Cancelled":done?(isSession(c)?markWord(c):"Done"):isSession(c)?[roomText(c),c.faculty].filter(Boolean).join(", "):`Until ${fmtTime(c.endTime)}`;
-  return`<button class="row ${done||off?"past":""} ${off?"off":""}" data-class="${esc(classIdentity(c))}"><span class="t">${esc(t)}<small>${esc(ap)}</small></span><i style="background:${colorFor(c.code)}"></i><span class="x"><b>${esc(nameOf(c))}</b><span>${esc(sub)}</span></span></button>`;
+  const sub=done?(isSession(c)&&!off?markWord(c):off?roomText(c):"Done"):isSession(c)?[roomText(c),c.faculty].filter(Boolean).join(", "):`Until ${fmtTime(c.endTime)}`;
+  return`<button class="row ${done||off?"past":""} ${off?"off":""}" data-class="${esc(classIdentity(c))}"><span class="t">${esc(t)}<small>${esc(ap)}</small></span><i style="background:${colorFor(c.code)}"></i><span class="x"><b>${esc(nameOf(c))}</b><span>${esc(sub)}</span>${tagHtml(c)}</span></button>`;
+}
+/* the day drawn to scale: coloured blocks are classes, the spaces between are yours */
+function ribbon(list,now){
+  const L=list.filter(c=>c.status!=="Cancelled");if(L.length<2)return"";
+  const a=Math.min(...L.map(c=>minutes(c.startTime))),b=Math.max(...L.map(c=>minutes(c.endTime))),w=Math.max(1,b-a),pc=m=>((m-a)/w*100).toFixed(2);
+  let at=a,h="";
+  L.forEach(c=>{const s=minutes(c.startTime),e=minutes(c.endTime),wide=(e-s)/w*100,code=isSession(c)?canonical(c.code):"Quiz";
+    if(s-at>=25)h+=`<span class="fr" style="left:${pc(at)}%;width:${((s-at)/w*100).toFixed(2)}%">${(s-at)/w>.15?`${longSpan(s-at)}${(s-at)/w>.27?" free":""}`:""}</span>`;
+    h+=`<button class="bl ${dateTime(c,"endTime")<=now?"past":""} ${isSession(c)?"":"slot"}" style="left:${pc(s)}%;width:${wide.toFixed(2)}%;--c:${colorFor(c.code)}" data-class="${esc(classIdentity(c))}" aria-label="${esc(nameOf(c))}, ${esc(fmtTime(c.startTime))}">${wide*2.7>code.length*8+6?esc(code):""}</button>`;at=Math.max(at,e)});
+  const m=nowMins(),mark=L[0].dateIso===isoToday()&&m>=a&&m<=b?`<i class="nw" style="left:${pc(m)}%"></i>`:"";
+  return`<div class="rib"><div class="tr">${h}${mark}</div><p><span>${esc(fmtTime(minsToTimeStr(a)))}</span><span>${esc(fmtTime(minsToTimeStr(b)))}</span></p></div>`;
+}
+function dayCount(list){
+  const L=list.filter(c=>c.status!=="Cancelled"),k=L.filter(isSession).length,z=L.length-k;
+  return[k?`${k} class${k===1?"":"es"}`:"",z?`${k?"a ":"A "}quiz slot`:""].filter(Boolean).join(" and ")||"No classes";
+}
+function freeLine(list,now){
+  const L=list.filter(c=>c.status!=="Cancelled"&&dateTime(c,"endTime")>now),n=L[0];
+  return n&&dateTime(n)>now?`Free until ${fmtTime(n.startTime)}`:"";
 }
 function mealMains(menu,key){
   const m=menu[key];
@@ -759,30 +802,45 @@ function mealMains(menu,key){
   if(key==="lunch")return[m.splVeg,m.fishEgg].filter(Boolean).length?[m.splVeg,m.fishEgg].filter(Boolean):[m.items[4],m.sweet].filter(Boolean);
   return[m.veg,m.nonVeg].filter(Boolean).length?[m.veg,m.nonVeg].filter(Boolean):[m.items[2],m.dessert].filter(Boolean);
 }
+const PIC={
+  meal:'<svg class="pic" viewBox="0 0 64 56" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" class="steam"><path d="M22 20q-4-5 0-9t0-8"/><path d="M34 20q-4-5 0-9t0-8"/><path d="M46 20q-4-5 0-9t0-8"/></g><path d="M6 27h56a28 24 0 0 1-16 22H22A28 24 0 0 1 6 27Z" fill="currentColor"/><rect x="24" y="50" width="20" height="4" rx="2" fill="currentColor"/></svg>',
+  bus:'<svg class="pic" viewBox="0 0 74 46" aria-hidden="true"><rect x="2" y="2" width="68" height="34" rx="8" fill="currentColor"/><g class="gls"><rect x="8" y="9" width="12" height="11" rx="2"/><rect x="24" y="9" width="12" height="11" rx="2"/><rect x="40" y="9" width="12" height="11" rx="2"/><path d="M56 9h9l3 11H56z"/></g><circle cx="18" cy="37" r="7" fill="currentColor"/><circle cx="54" cy="37" r="7" fill="currentColor"/><circle class="gls" cx="18" cy="37" r="3"/><circle class="gls" cx="54" cy="37" r="3"/></svg>'};
 const joinDishes=a=>{const s=a.join(", ");return s.charAt(0)+s.slice(1).replace(/, ([A-Z])/g,(_,c)=>", "+c.toLowerCase())};
 function renderToday(){
   const now=new Date(),today=isoToday(),list=onDay(today),n=nextUp(now);
   put("#todayName",esc(fmtDate(today,{weekday:"long"})));put("#todayDate",esc(fmtDate(today,{day:"numeric",month:"long"})));
-  let card;
+  let card,wash="";
   if(!n)card=`<b>Term classes are over</b><span>Nothing left on the timetable</span>`;
   else{
     const live=dateTime(n)<=now,mins=(dateTime(n)-now)/60000,sameDay=n.dateIso===today;
     const pill=live?`On now, ends ${fmtTime(n.endTime)}`:sameDay?`Next, in ${longSpan(mins)}`:`Next, ${n.dateIso===addDays(today,1)?"tomorrow":fmtDate(n.dateIso,{weekday:"long"})}`;
     const when=`${sameDay?"":fmtDate(n.dateIso,{day:"numeric",month:"short"})+", "}${tidy(n.startTime)[1]===tidy(n.endTime)[1]?tidy(n.startTime)[0]:fmtTime(n.startTime)} to ${fmtTime(n.endTime)}${isSession(n)&&roomText(n)?", "+roomText(n):""}`;
-    card=`<em>${esc(pill)}</em><b>${esc(nameOf(n))}</b><span>${esc(when)}</span>`;
+    const part=live?Math.round((now-dateTime(n))/(dateTime(n,"endTime")-dateTime(n))*100):0;
+    card=`<em>${esc(pill)}</em><b>${esc(nameOf(n))}</b><span>${esc(when)}</span>${isSession(n)&&n.faculty?`<small>${esc(n.faculty)}</small>`:""}${tagHtml(n)}${live?`<i class="prog"><u style="width:${part}%"></u></i>`:""}`;
+    wash=colorFor(n.code);
   }
-  const nx=$("#nextCard");put(nx,card);nx.dataset.class=n?classIdentity(n):"";nx.disabled=!n;
+  const nx=$("#nextCard");put(nx,card);nx.dataset.class=n?classIdentity(n):"";nx.disabled=!n;nx.style.setProperty("--c",wash||"var(--act)");
   const fresh=state.notifications.filter(x=>!x.read);
   put("#changeLine",fresh.length?`<button class="change" id="openChanges"><span>${fresh.length===1?`<b>${esc(fresh[0].title)}</b>`:`<b>${fresh.length} schedule changes</b>`}</span><u>See ${fresh.length===1?"it":"them"}</u></button>`:"");
   const ex=examRows(today).map(e=>`<div class="row"><span class="t exam">Exam</span><i style="background:${colorFor(e.code)}"></i><span class="x"><b>${esc(e.subject)}</b><span>${esc(e.slot)}</span></span></div>`).join("");
   const hol=HOLIDAYS[today]?`<p class="quiet">${esc(HOLIDAYS[today])}, institute holiday</p>`:"";
-  put("#todayList",ex+hol+(list.length?list.map(c=>classRow(c,now)).join(""):ex||hol?"":`<p class="quiet">No classes today</p>`));
+  /* once the day's last class ends, tomorrow comes first and today moves below it */
+  const active=list.filter(c=>c.status!=="Cancelled"),over=n&&!active.some(c=>dateTime(c,"endTime")>now),rows=l=>`<div class="surf">${l.map(c=>classRow(c,now)).join("")}</div>`;
+  const head=(t,u)=>`<h3 class="gh">${esc(t)}<u>${esc(u)}</u></h3>`;
+  const mine2=list.length?head(over?"Today":dayCount(list),over?dayCount(list):freeLine(list,now))+(over?"":ribbon(list,now))+ex+rows(list):ex||hol?ex:`<p class="quiet">No classes today</p>`;
+  let next2="";
+  if(over){
+    const t=addDays(today,1),tl=onDay(t),ta=tl.filter(c=>c.status!=="Cancelled"),bf=mealMains(CAMPUS_DATA.mess[dayKey(t)],"breakfast");
+    next2=head("Tomorrow",fmtDate(t,{weekday:"long",day:"numeric",month:"long"}))+(ta.length?ribbon(tl,now):"")+`<div class="surf"><button class="row" data-messgo="${t}"><span class="t">8:00<small>am</small></span><i style="background:#F0A63C"></i><span class="x"><b>Breakfast</b><span>${esc(joinDishes(bf))}</span></span></button>${tl.map(c=>classRow(c,now)).join("")}${ta.length?"":`<p class="quiet">${HOLIDAYS[t]?esc(HOLIDAYS[t])+", institute holiday":"No classes tomorrow"}</p>`}</div>`;
+  }
+  put("#todayList",hol+(list.length?next2+mine2:mine2+next2));
   /* meal: the one being served, else the next one */
   const m=nowMins(),serving=mealServingAt(m),ahead=mealNextAt(m),mt=serving||ahead||MEAL_WINDOWS[0],mIso=serving||ahead?today:addDays(today,1);
   const menu=CAMPUS_DATA.mess[dayKey(mIso)];
   const bus=nextBus(now);
-  put("#todayTiles",`<button class="tile" data-go="mess"><span>${esc(mt.label)}, ${esc(fmtTime(minsToTimeStr(mt.from)))}</span><b>${esc(joinDishes(mealMains(menu,mt.key)))}</b></button>
-    <button class="tile" data-go="bus"><span>${esc(busStopShort(state.busFrom))} to ${esc(busStopShort(state.busTo))}</span>${bus?`<b class="big">${esc(fmtTime(hhmmOf(bus.d)))}</b><span>From ${esc(busStopLabel(bus.b.from))}</span>`:`<b>No direct bus</b>`}</button>`);
+  const loved=mealDishes(menu,mt.key).filter(isFav);
+  put("#todayTiles",`<button class="tile meal" data-messgo="${mIso}">${PIC.meal}<span>${esc(mt.label)}, ${esc(fmtTime(minsToTimeStr(mt.from)))}</span><b>${esc(joinDishes(mealMains(menu,mt.key)))}</b>${loved.length?`<span class="fv">${ic("heart")}${esc(loved[0])}</span>`:""}</button>
+    <button class="tile ride" data-go="bus">${PIC.bus}<span>${esc(busStopShort(state.busFrom))} to ${esc(busStopShort(state.busTo))}</span>${bus?`<b class="big">${esc(fmtTime(hhmmOf(bus.d)))}</b><span>From ${esc(busStopLabel(bus.b.from))}</span>`:`<b>No direct bus</b>`}</button>`);
   const cache=loadCalCache(),mine=calSessions().length;
   put("#syncLine",mine?`Your calendar, read ${esc(compactAgo(Date.now()-cache.at))} <button id="syncNow">Refresh</button>`:`Built-in timetable <button id="openProfile2">Connect your calendar</button>`);
 }
@@ -791,43 +849,62 @@ function renderToday(){
 const TINT=c=>isSession(c)?`--c:${colorFor(c.code)}`:"";
 function classCard(c,now,small){
   const off=c.status==="Cancelled",done=dateTime(c,"endTime")<=now,m=attendanceOf(c),n=subjectSessionOrdinal(c);
-  const sub=off?"Cancelled":!isSession(c)?`Until ${fmtTime(c.endTime)}`:[n?`Session ${n} of ${subjectSessionTotal(c.code)}`:"",roomText(c)].filter(Boolean).join(", ");
-  return`<button class="card ${isSession(c)?"":"slot"} ${done?"past":""} ${off?"off":""} ${small?"sm":""}" style="${TINT(c)}" data-class="${esc(classIdentity(c))}"><span><b>${esc(nameOf(c))}</b><small>${esc(sub)}</small></span><span class="n">${esc(fmtTime(c.startTime))}${done&&m?`<small>${m==="present"?"Attended":"Missed"}</small>`:""}</span></button>`;
+  const sub=!isSession(c)?`Until ${fmtTime(c.endTime)}`:[n?`Session ${n} of ${subjectSessionTotal(c.code)}`:"",roomText(c)].filter(Boolean).join(", ");
+  return`<button class="card ${isSession(c)?"":"slot"} ${done?"past":""} ${off?"off":""} ${small?"sm":""}" style="${TINT(c)}" data-class="${esc(classIdentity(c))}"><span><b>${esc(nameOf(c))}</b><small>${esc(sub)}</small>${tagHtml(c)}</span><span class="n">${esc(fmtTime(c.startTime))}${done&&m?`<small>${m==="present"?"Attended":"Missed"}</small>`:""}</span></button>`;
 }
-function dayBlock(iso,now,small){
+const backPill=on=>on?`<button class="pill" id="toToday">Go to today</button>`:"";
+/* the day in front of you gets a headline; the ones after it stay quieter */
+function dayHead(iso){
+  const t=isoToday(),word=iso===t?"Today":iso===addDays(t,1)?"Tomorrow":fmtDate(iso,{weekday:"long"}),full=word==="Today"||word==="Tomorrow"?fmtDate(iso,{weekday:"long",day:"numeric",month:"long"}):fmtDate(iso,{day:"numeric",month:"long"});
+  return`<div class="dh"><div><h3>${esc(word)}</h3><p>${esc(full)}</p></div>${backPill(iso!==t)}<button class="round" data-share="day" aria-label="Share this day as a picture">${ic("share")}</button></div>`;
+}
+function weekLine(iso){
+  const mon=mondayOf(iso),days=Array.from({length:7},(_,i)=>addDays(mon,i)),n=days.map(d=>onDay(d).filter(c=>isSession(c)&&c.status!=="Cancelled").length),k=n.reduce((a,b)=>a+b,0),top=Math.max(...n),name=i=>fmtDate(days[i],{weekday:"long"});
+  const busy=top>1&&n.filter(x=>x===top).length===1?`Busiest ${name(n.indexOf(top))}`:"",f=n.map((x,i)=>x||onDay(days[i]).some(c=>c.status!=="Cancelled")||examOn(days[i])?-1:i).filter(i=>i>=0),free=!f.length?"No free day":f.length>2?`${f.length} days free`:`${f.map(name).join(" and ")} free`;
+  return`<button class="wk" data-share="week" aria-label="Share this week as a picture"><span class="bars" aria-hidden="true">${n.map((x,i)=>`<i class="${days[i]===isoToday()?"now":""}" style="height:${x?Math.round(8+x/Math.max(top,1)*20):4}px"></i>`).join("")}</span><span class="x"><b>${k?`${k} class${k===1?"":"es"} this week`:"No classes this week"}</b><small>${k?esc([busy,free].filter(Boolean).join(", ")):"A clear week on the timetable"}</small></span>${ic("share")}</button>`;
+}
+function dayBlock(iso,now,small,lead){
   const list=onDay(iso),ex=examRows(iso),k=list.filter(c=>isSession(c)&&c.status!=="Cancelled").length;
-  const head=`<h3 class="gh">${esc(fmtDate(iso,{weekday:"long",day:"numeric",month:"long"}))}<u>${iso===isoToday()?"Today":k?`${k} class${k===1?"":"es"}`:""}</u></h3>`;
+  const head=lead?dayHead(iso):`<h3 class="gh">${esc(fmtDate(iso,{weekday:"long",day:"numeric",month:"long"}))}<u>${iso===isoToday()?"Today":k?`${k} class${k===1?"":"es"}`:""}</u></h3>`;
   const hol=HOLIDAYS[iso]?`<p class="quiet">${esc(HOLIDAYS[iso])}, institute holiday</p>`:"";
   return head+hol+ex.map(e=>`<div class="card slot"><span><b>${esc(e.subject)}</b><small>Exam</small></span><span class="n">${esc(e.slot)}</span></div>`).join("")+(list.length?list.map(c=>classCard(c,now,small)).join(""):ex.length||hol?"":`<p class="quiet">No classes</p>`);
 }
 const dots=iso=>onDay(iso).filter(c=>c.status!=="Cancelled").map(c=>`<a style="background:${colorFor(c.code)}"></a>`).join("");
-function dayStrip(sel,attr){
+/* today always wears the sun's colour, whichever day you are looking at */
+function dayStrip(sel,attr,mark=()=>""){
   const mon=mondayOf(sel),today=isoToday();
-  return Array.from({length:7},(_,i)=>{const iso=addDays(mon,i);return`<button class="${iso===sel?"on":""} ${iso===today?"now":""}" data-${attr}="${iso}" aria-pressed="${iso===sel}" aria-label="${esc(fmtDate(iso,{weekday:"long",day:"numeric",month:"long"}))}"><span>${esc(fmtDate(iso,{weekday:"short"}))}</span><b>${Number(iso.slice(8))}</b></button>`}).join("");
+  return Array.from({length:7},(_,i)=>{const iso=addDays(mon,i),t=iso===today;return`<button class="${iso===sel?"on":""} ${t?"now":""}" data-${attr}="${iso}" aria-pressed="${iso===sel}" aria-label="${t?"Today, ":""}${esc(fmtDate(iso,{weekday:"long",day:"numeric",month:"long"}))}"><span>${t?"Today":esc(fmtDate(iso,{weekday:"short"}))}</span><b>${Number(iso.slice(8))}</b><p>${mark(iso)}</p></button>`}).join("");
 }
 function renderSchedule(){
   const now=new Date(),v=state.view;
   $$("#viewSeg button").forEach(b=>{const on=b.dataset.view===v;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});
-  $("#schedTop").hidden=v==="courses"||v==="faculty";$("#tab-schedule .sheet").className=`sheet ${v==="week"?"under":v==="month"?"under-sm":""} ${$("#tab-schedule .sheet").classList.contains("rise")?"rise":""}`;
+  $("#schedTop").hidden=v==="courses"||v==="faculty";$("#tab-schedule .sheet").className=`sheet ${v==="week"?"under":v==="month"?"under-sm":"flat"} ${$("#tab-schedule .sheet").classList.contains("rise")?"rise":""}`;
   if(v==="week"){
-    put("#schedTop",`<div class="bar glass days"><button class="nav" data-week="-7" aria-label="Previous week">${ic("left")}</button>${dayStrip(state.day,"day")}<button class="nav" data-week="7" aria-label="Next week">${ic("right")}</button></div>`);
-    const end=addDays(mondayOf(state.day),6),out=[dayBlock(state.day,now)];
+    put("#schedTop",`<div class="bar glass days"><button class="nav" data-week="-7" aria-label="Previous week">${ic("left")}</button>${dayStrip(state.day,"day",dots)}<button class="nav" data-week="7" aria-label="Next week">${ic("right")}</button></div>`);
+    const end=addDays(mondayOf(state.day),6),out=[weekLine(state.day),dayBlock(state.day,now,false,true)];
     for(let d=addDays(state.day,1);d<=end;d=addDays(d,1))if(onDay(d).length||examOn(d)||HOLIDAYS[d])out.push(dayBlock(d,now));
-    if(out.length===1){const nx=state.classes.find(c=>c.dateIso>end&&c.status!=="Cancelled");if(nx)out.push(`<button class="jump" data-day="${nx.dateIso}">Next class is ${esc(fmtDate(nx.dateIso,{weekday:"long",day:"numeric",month:"long"}))}</button>`)}
+    if(out.length===2){const nx=state.classes.find(c=>c.dateIso>end&&c.status!=="Cancelled");if(nx)out.push(`<button class="jump" data-day="${nx.dateIso}">Next class is ${esc(fmtDate(nx.dateIso,{weekday:"long",day:"numeric",month:"long"}))}</button>`)}
     put("#schedBody",out.join(""));
   }else if(v==="month"){
     const first=state.month+"-01",lead=(zoned(first,"12:00").getDay()+6)%7,[y,mo]=state.month.split("-").map(Number),len=new Date(Date.UTC(y,mo,0)).getUTCDate();
     put("#schedTop",`<div class="bar glass month"><button class="nav" data-month="-1" aria-label="Previous month">${ic("left")}</button><b>${esc(fmtDate(first,{month:"long",year:"numeric"}))}</b><button class="nav" data-month="1" aria-label="Next month">${ic("right")}</button></div>`);
     let h='<div class="cal">'+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<s>${d}</s>`).join("")+"<span></span>".repeat(lead);
     for(let d=1;d<=len;d++){const iso=`${state.month}-${String(d).padStart(2,"0")}`,ds=dots(iso);h+=`<button data-cal="${iso}" class="${iso===state.day?"on":""} ${ds||examOn(iso)?"has":""} ${iso===isoToday()?"now":""}" aria-label="${esc(fmtDate(iso,{weekday:"long",day:"numeric",month:"long"}))}, ${onDay(iso).length} on the timetable">${d}<p>${ds}</p></button>`}
-    put("#schedBody",h+"</div>"+(state.day.slice(0,7)===state.month?dayBlock(state.day,now,true):`<p class="quiet">Tap a date to see its classes</p>`));
+    put("#schedBody",h+"</div>"+(state.day.slice(0,7)===state.month?dayBlock(state.day,now,true,true):`<div class="dh"><p class="quiet x">Tap a date to see its classes</p>${backPill(true)}</div>`));
   }else if(v==="courses"){
     const by=courseList(now);
-    put("#schedBody",by.map(g=>`<button class="course" data-course="${esc(g.code)}" style="--c:${colorFor(g.code)}"><b>${esc(g.title)}</b><span>${esc(g.when)}</span><i class="prog"><u style="width:${g.total?Math.min(100,g.held/g.total*100):0}%"></u></i><span class="two"><span>${g.held} of ${g.total} held</span><span>${g.att.marked?`${g.att.attended} attended, ${g.att.absent} missed`:g.held?"Nothing marked yet":""}</span></span></button>`).join("")||`<p class="quiet">No courses found</p>`);
+    put("#schedBody",termCard(now)+by.map(g=>`<button class="course" data-course="${esc(g.code)}" style="--c:${colorFor(g.code)}"><b>${esc(g.title)}</b><span>${esc(g.when)}</span><i class="prog"><u style="width:${g.total?Math.min(100,g.held/g.total*100):0}%"></u></i><span class="two"><span>${g.held} held, ${g.total-g.held} left</span><span>${g.att.marked?`${g.att.attended} attended, ${g.att.absent} missed`:g.held?"Nothing marked yet":""}</span></span></button>`).join("")||`<p class="quiet">No courses found</p>`);
   }else{
     const by=new Map();state.classes.filter(isSession).forEach(c=>{const k=c.faculty||"Faculty to be announced",g=by.get(k)||{codes:new Map(),list:[]};g.codes.set(canonical(c.code),c.course);g.list.push(c);by.set(k,g)});
     put("#schedBody",[...by].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,g])=>{const nx=g.list.find(c=>c.status!=="Cancelled"&&dateTime(c,"endTime")>now);return`<div class="fac" style="--c:${colorFor([...g.codes.keys()][0])}"><b>${esc(name)}</b><span>${esc([...g.codes.values()].join(", "))}</span><span>${nx?`Next: ${esc(dayWord(nx.dateIso))}, ${esc(fmtTime(nx.startTime))}`:"All sessions done"}</span></div>`}).join(""));
   }
+}
+function termCard(now){
+  const all=state.classes.filter(c=>isSession(c)&&c.status!=="Cancelled"),left=all.filter(c=>dateTime(c,"endTime")>now),meta=window.TERM4_META||{};
+  if(!all.length)return"";
+  const s=all[0].dateIso<(meta.startIso||"9")?all[0].dateIso:meta.startIso,lastC=all[all.length-1].dateIso,e=meta.endIso&&meta.endIso>lastC?meta.endIso:lastC,t0=+zoned(s,"00:00"),t1=+zoned(e,"23:59"),pc=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)).toFixed(1);
+  const today=isoToday(),pts=[...Object.entries(HOLIDAYS).filter(([d])=>d>=s&&d<=e).map(([d,n])=>[d,n,"#F0705A"]),[lastC,"Last class","var(--ink)"],...(e!==lastC?[[e,"Term ends","var(--mu)"]]:[])].sort((a,b)=>a[0].localeCompare(b[0]));
+  return`<div class="tc"><h3>${left.length?`${left.length} class${left.length===1?"":"es"} left this term`:"All classes are done"}</h3><p>${all.length-left.length} of ${all.length} held so far</p><div class="tl"><u style="width:${pc(+now)}%"></u>${pts.map(([d,,c])=>`<i style="left:${pc(+zoned(d,"12:00"))}%;background:${c}"></i>`).join("")}</div>${pts.filter(([d])=>d>=today).map(([d,n,c])=>{const k=Math.round((zoned(d,"12:00")-zoned(today,"12:00"))/864e5);return`<div class="mi"><i style="background:${c}"></i><b>${esc(n)}</b><span>${esc(fmtDate(d,{weekday:"short",day:"numeric",month:"short"}))}, ${k?`in ${k} day${k===1?"":"s"}`:"today"}</span></div>`}).join("")}</div>`;
 }
 function courseList(now){
   return enrolledCourses().map(([code,v])=>{
@@ -838,6 +915,29 @@ function courseList(now){
 }
 
 /* ---- Mess ---- */
+/* Hearts. A dish that is on the table most days gets none: there is nothing to wait for. */
+const dishId=d=>String(d).toLowerCase().trim();
+const isFav=d=>state.dishes.has(dishId(d));
+const mealDishes=(menu,key)=>{const m=menu[key];return Array.isArray(m)?m:[...m.items,m.splVeg,m.fishEgg,m.veg,m.nonVeg,m.sweet,m.dessert].filter(Boolean)};
+let _often=null;
+function everyday(d){
+  if(!_often){_often={};Object.values(CAMPUS_DATA.mess).forEach(day=>MEAL_WINDOWS.forEach(w=>mealDishes(day,w.key).forEach(x=>{const k=dishId(x);_often[k]=(_often[k]||0)+1})))}
+  return _often[dishId(d)]>=4;
+}
+function nextServing(id){
+  const today=isoToday(),m=nowMins();
+  for(let i=0;i<8;i++){const iso=addDays(today,i),day=CAMPUS_DATA.mess[dayKey(iso)];
+    for(const w of MEAL_WINDOWS){if(!i&&m>=w.from+MEAL_FOCUS_MINS)continue;const hit=mealDishes(day,w.key).find(d=>dishId(d)===id);if(hit)return{iso,meal:w,dish:hit}}}
+  return null;
+}
+const dayName=iso=>{const t=isoToday();return iso===t?"Today":iso===addDays(t,1)?"Tomorrow":fmtDate(iso,{weekday:"long"})};
+const dishHtml=d=>`<button class="dish ${isFav(d)?"fav":""}" data-dish="${esc(d)}" aria-pressed="${isFav(d)}">${esc(d)}${ic("heart")}</button>`;
+const dishes=v=>{const p=v.filter(everyday);return v.filter(d=>!everyday(d)).map(dishHtml).join(" ")+(p.length?` <span class="pl">${esc(joinDishes(p))}</span>`:"")};
+function favList(){
+  if(!state.dishes.size)return`<p class="quiet small">Tap a heart to keep a dish. The app then tells you when it is next on the menu.</p>`;
+  const l=[...state.dishes].map(id=>({id,n:nextServing(id)})).sort((a,b)=>(a.n?0:1)-(b.n?0:1)||(a.n&&b.n?a.n.iso.localeCompare(b.n.iso)||a.n.meal.from-b.n.meal.from:0));
+  return`<h3 class="gh">Your favourites</h3><div class="surf">${l.map(({id,n})=>`<button class="fvr" ${n?`data-messgo="${n.iso}" data-mealgo="${n.meal.key}"`:"disabled"}>${ic("heart")}<b>${esc(n?n.dish:id)}</b><span>${n?`${esc(dayName(n.iso))}, ${esc(n.meal.label.toLowerCase())}`:"Not on this menu"}</span></button>`).join("")}</div>`;
+}
 const VEG='<i class="vm v" role="img" aria-label="Veg"></i>',NON='<i class="vm nv" role="img" aria-label="Non-veg"></i>';
 /* The sheet leaves gaps in some rows, so a dish is sorted by what it is called rather
    than by where it sat. Anything unrecognised is a curry or a vegetable. */
@@ -848,9 +948,9 @@ function dishGroups(items){
   return Object.entries(g).filter(([,v])=>v.length);
 }
 function mealBody(menu,key){
-  const m=menu[key],hi=(cls,label,dish,mark)=>`<div class="${cls}"><span>${mark}${label}</span><b>${esc(dish)}</b></div>`,line=(k,v)=>`<div class="ln"><span>${k}</span><b>${esc(joinDishes(v))}</b></div>`;
+  const m=menu[key],hi=(cls,label,dish,mark)=>`<button class="${cls} ${isFav(dish)?"fav":""}" data-dish="${esc(dish)}" aria-pressed="${isFav(dish)}"><span>${mark}${label}</span><b>${esc(dish)}</b>${ic("heart")}</button>`,line=(k,v)=>`<div class="ln"><span>${k}</span><b>${dishes(v)}</b></div>`;
   if(key==="breakfast"){
-    if(m.length!==10)return`<div class="lines">${m.map(d=>`<div class="ln"><b>${esc(d)}</b></div>`).join("")}</div>`;
+    if(m.length!==10)return`<div class="lines">${m.map(d=>`<div class="ln"><b>${dishes([d])}</b></div>`).join("")}</div>`;
     return`<div class="hi">${hi("a","Main",m[0],"")}${hi("a","Main",m[1],"")}</div><div class="lines">${line("With it",m.slice(2,4))}${line("Eggs",[m[4]])}${line("Cereal",[m[5]])}${line("Fruit",[m[7]])}${line("Every day",[m[6],m[8]])}${line("Drinks",[m[9]])}</div>`;
   }
   const v=key==="lunch"?m.splVeg:m.veg,n=key==="lunch"?m.fishEgg:m.nonVeg,tiles=[];
@@ -861,10 +961,11 @@ function mealBody(menu,key){
 function renderMess(){
   const m=nowMins(),today=isoToday(),serving=mealServingAt(m);
   const key=state.meal||mealContextAt(m).key,menu=CAMPUS_DATA.mess[dayKey(state.messDay)],w=MEAL_WINDOWS.find(x=>x.key===key);
-  put("#messTop",`<div class="bar glass days">${dayStrip(state.messDay,"mess")}</div>`);
+  put("#messTop",`<div class="bar glass days">${dayStrip(state.messDay,"mess",iso=>MEAL_WINDOWS.some(w=>mealDishes(CAMPUS_DATA.mess[dayKey(iso)],w.key).some(isFav))?ic("heart"):"")}</div>`);
   put("#mealSeg",MEAL_WINDOWS.map(x=>`<button data-meal="${x.key}" class="${x.key===key?"on":""}" aria-pressed="${x.key===key}">${x.label}</button>`).join(""));
   const live=serving&&serving.key===key&&state.messDay===today;
-  put("#messBody",`<p class="from">${live?"<em>Now</em>":""}From ${esc(fmtTime(minsToTimeStr(w.from)))}, ${esc(fmtDate(state.messDay,{weekday:"long",day:"numeric",month:"long"}))}</p>${mealBody(menu,key)}<p class="quiet small">${esc((CAMPUS_DATA.messMeta||{}).label||"")} menu. Items can change with what the market has.</p>`);
+  const word=dayName(state.messDay),poss=`${word}'s ${w.label.toLowerCase()}`;
+  put("#messBody",`<div class="dh"><div><h3>${esc(poss)}</h3><p>${live?"<em>Now</em>":""}From ${esc(fmtTime(minsToTimeStr(w.from)))}, ${esc(fmtDate(state.messDay,{weekday:word==="Today"||word==="Tomorrow"?"short":undefined,day:"numeric",month:"long"}))}</p></div>${backPill(state.messDay!==today)}</div>${mealBody(menu,key)}${favList()}<p class="quiet small">${esc((CAMPUS_DATA.messMeta||{}).label||"")} menu. Items can change with what the market has.</p>`);
 }
 
 /* ---- Bus ---- */
@@ -879,11 +980,23 @@ function nextBus(now){
 }
 const PERIODS=[["Morning",720],["Afternoon",1020],["Evening",1200],["Night",9999]];
 const periodOf=b=>PERIODS.findIndex(([,end])=>serviceMinutes(b)<end);
+/* The stop you live at is whichever end of your saved route is not the Auditorium. */
+const homeStop=()=>state.busFrom==="PGP Auditorium"?state.busTo:state.busFrom;
+/* Times are when a bus leaves its first stop, so its arrival counts the whole ride from there. */
+function busesFor(c,now){
+  const home=homeStop(),to="PGP Auditorium",at=dateTime(c);
+  return busesForDate(c.dateIso).filter(b=>serviceSupports(b,home,to)).map(b=>({b,d:serviceDepartureAt(b,home,now,c.dateIso)}))
+    .filter(o=>o.d>now&&+o.d+travelMinutes(o.b,o.b.from,to)*60000<=+at).sort((a,b)=>a.d-b.d);
+}
+function catchHtml(c){
+  const now=new Date();if(!isSession(c)||c.status==="Cancelled"||dateTime(c)<=now)return"";
+  const l=busesFor(c,now),o=l[l.length-1],p=l[l.length-2],home=homeStop(),t=x=>esc(fmtTime(hhmmOf(x.d)));
+  return`<h4>Getting there from ${esc(busStopLabel(home))}</h4><button class="catch" data-catch>${ic("bus")}<span class="x">${o?`<b>${t(o)} from ${esc(busStopShort(o.b.from))}${o.b.staff?", staff bus":""}</b><small>The last bus that gets you there in time.${p?` The one before is ${t(p)}.`:""}</small>`:`<b>No bus gets there in time</b><small>Nothing left on this route before ${esc(fmtTime(c.startTime))}</small>`}</span>${ic("right")}</button>`;
+}
 /* The picture is of your ride, not of the real bus: it waits at the stop you chose,
    drives to where you are going and starts over. Nothing here is live tracking. */
 const roadY=x=>24+2.4*Math.sin(x/58);
 const roadPath=(a,b)=>{let d="";for(let x=a;x<=b;x+=6)d+=`${d?"L":"M"}${x.toFixed(1)} ${roadY(x).toFixed(1)}`;return d+`L${b.toFixed(1)} ${roadY(b).toFixed(1)}`};
-const calm=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 function roadSvg(bus){
   const names=bus?routeStops(bus):[state.busFrom,state.busTo],n=names.length,x=i=>46+i*(292/Math.max(1,n-1));
   const a=x(Math.max(0,names.indexOf(state.busFrom))),b=x(Math.max(0,names.indexOf(state.busTo))),whole=roadPath(-10,400),ride=b>a?roadPath(a,b):"",go=bus&&ride&&!calm();
@@ -903,7 +1016,10 @@ function renderBus(){
   const ago=prev?enRouteMinutes(prev.b,state.busFrom,now):0;
   let h=info?`<div class="left"><span><b>${esc(info.label)}</b> special timetable today</span></div>`:"";
   if(prev&&ago)h+=`<div class="left"><span><b>${esc(fmtTime(hhmmOf(prev.d)))}</b> left ${esc(busStopLabel(prev.b.from))} ${ago} min ago</span></div>`;
-  h+=`<div class="nb"><div><b class="t">${esc(fmtTime(hhmmOf(n.d)))}</b><span>${n.nextDay?"First bus tomorrow":"Next"}, leaves from ${esc(busStopShort(n.b.from))}${n.b.staff?", staff shuttle":""}${!n.nextDay&&isLastBus(n.b)?". Last one":""}</span></div><b class="m">${esc(longSpan((n.d-now)/60000))}</b></div>`;
+  const fin=!n.nextDay&&n.b===day[day.length-1].b,end=day[day.length-1];
+  h+=`<div class="nb"><div><b class="t">${esc(fmtTime(hhmmOf(n.d)))}</b><span>${n.nextDay?"First bus tomorrow":"Next"}, leaves from ${esc(busStopShort(n.b.from))}${n.b.staff?", staff shuttle":""}</span></div><b class="m">${esc(longSpan((n.d-now)/60000))}</b></div>`;
+  /* from evening on, the bus you must not miss */
+  if(!n.nextDay&&(fin||nowMins()>=1020||nowMins()<BUS_DAY_START_MIN))h+=`<div class="lastb ${fin?"fin":""}"><span>Last bus ${nowMins()>=1020||nowMins()<BUS_DAY_START_MIN?"tonight":"today"}</span><b>${fin?"This is the one":`${esc(fmtTime(hhmmOf(end.d)))}, ${esc(busStopShort(end.b.from))}`}</b></div>`;
   const cur=n.nextDay?4:periodOf(n.b),before=day.filter(x=>periodOf(x.b)<cur);
   if(before.length)h+=`<button class="earlier" id="earlier" aria-expanded="${state.earlier}">${state.earlier?"Hide":"Show"} earlier buses (${before.length})</button>`;
   PERIODS.forEach(([name],i)=>{
@@ -919,20 +1035,25 @@ function renderBus(){
 
 /* ---- sheets ---- */
 const sheet=$("#sheet"),sheetIn=$("#sheetIn");
-let sheetKind="",sheetArg=null,sheetBack=null;
+let sheetKind="",sheetArg=null,trail=[];
+/* Opening one sheet from another leaves a way back; the cross always closes. */
 function openSheet(kind,arg=null){
-  sheetBack=kind==="class"&&sheet.open&&sheetKind==="course"?sheetArg:null;
+  if(!sheet.open)trail=[];
+  else{const l=trail[trail.length-1];l&&l[0]===kind&&l[1]===arg?trail.pop():(sheetKind!==kind||sheetArg!==arg)&&trail.push([sheetKind,sheetArg])}
+  showSheet(kind,arg);
+}
+function showSheet(kind,arg){
   sheetKind=kind;sheetArg=arg;sheetIn.innerHTML=SHEETS[kind](arg);sheet.dataset.kind=kind;
   if(!sheet.open){sheet.classList.remove("bye");sheet.showModal()}sheetIn.scrollTop=0;
 }
+function backSheet(){const l=trail.pop();return l?showSheet(l[0],l[1]):closeSheet()}
 function closeSheet(){
-  if(!sheet.open)return;
-  if(sheetBack){const b=sheetBack;sheetBack=null;return openSheet("course",b)}   /* back to the course it was opened from */
-  if(matchMedia("(prefers-reduced-motion: reduce)").matches){sheet.close();return}
+  if(!sheet.open)return;trail=[];
+  if(calm()){sheet.close();return}
   sheet.classList.add("bye");setTimeout(()=>{sheet.close();sheet.classList.remove("bye")},190);
 }
 const refreshSheet=()=>{if(sheet.open&&sheetKind){const y=sheetIn.scrollTop;sheetIn.innerHTML=SHEETS[sheetKind](sheetArg);sheetIn.scrollTop=y}};
-const headOf=(t,sub="")=>`<header><div><h2>${t}</h2>${sub}</div><button class="close" data-close aria-label="Close">${ic("x")}</button></header>`;
+const headOf=(t,sub="")=>`<header>${trail.length?`<button class="close back" data-back aria-label="Back">${ic("left")}</button>`:""}<div class="x"><h2>${t}</h2>${sub}</div><button class="close" data-close aria-label="Close">${ic("x")}</button></header>`;
 function attButtons(c){
   const m=attendanceOf(c);
   return`<div class="at"><button data-att="present" class="yes ${m==="present"?"on":""}" aria-pressed="${m==="present"}">${m==="present"?ic("check"):""}Attended</button><button data-att="absent" class="no ${m==="absent"?"on":""}" aria-pressed="${m==="absent"}">${m==="absent"?ic("check"):""}Missed</button></div>`;
@@ -945,9 +1066,10 @@ const SHEETS={
     const facts=isSession(c)?[[n?`Session ${n} of ${subjectSessionTotal(c.code)}`:"",roomText(c)].filter(Boolean).join(", "),c.faculty,cr?`${cr} credits`:""]:["Reserved hour for quizzes"];
     return headOf(esc(nameOf(c)),`<p class="when">${esc(fmtDate(c.dateIso,{weekday:"long",day:"numeric",month:"long"}))}, ${esc(fmtTime(c.startTime))} to ${esc(fmtTime(c.endTime))}</p>`)
       +`<p class="facts">${facts.filter(Boolean).map(esc).join("<br>")}</p>`
-      +(off?`<p class="warn">${esc(c.overrideNote||"This class is cancelled")}</p>`:"")
+      +(off?`<p class="warn">${esc(c.overrideNote||"This class is cancelled")}</p>`:tagHtml(c))
+      +catchHtml(c)
       +(isSession(c)&&!off?(done?`<h4>Were you there?</h4>${attButtons(c)}${attendanceOf(c)?`<p class="hint">Tap it again to clear.</p>`:""}`:`<p class="hint">You can mark attendance once the class is over.</p>`):"")
-      +`<button class="wide" data-ics="${esc(id)}">${ic("cal")}Add to my calendar</button>`;
+      +`<div class="acts">${isSession(c)?`<button class="wide" data-course="${esc(canonical(c.code))}">${ic("book")}Full course</button>`:""}<button class="wide" data-ics="${esc(id)}">${ic("cal")}Add to calendar</button></div>`;
   },
   stop(which){
     const cur=which==="from"?state.busFrom:state.busTo;
@@ -956,10 +1078,18 @@ const SHEETS={
   course(code){
     const now=new Date(),g=courseList(now).find(x=>x.code===code);if(!g)return headOf("Course not found");
     const blank=heldSessions(now).filter(c=>canonical(c.code)===code&&!attendanceOf(c)).length,a=g.att;
-    return headOf(esc(g.title),`<p class="when">${g.held} of ${g.total} held${a.pct==null?"":`. ${a.attended} of ${a.marked} marked classes attended, ${a.pct}%`}</p>`)
+    const who=[...new Set(g.sessions.map(c=>c.faculty).filter(Boolean))].join(", "),cr=creditsFor(code),room=g.sessions[0]&&usualRoom(g.sessions[0]),stat=(v,l)=>`<div><b>${v}</b><span>${l}</span></div>`,x=g.next;
+    return headOf(esc(g.title),`<p class="when">${esc([who,cr?`${cr} credits`:"",room].filter(Boolean).join(", "))}</p>`)
+      +`<div class="stats" style="--c:${colorFor(code)}">${stat(g.held,"held")}${stat(g.total-g.held,"left")}${stat(a.pct==null?"–":a.pct+"%",a.marked?`attended, ${a.attended} of ${a.marked} marked`:"attended, none marked")}</div>`
+      +(x?`<h4>${dateTime(x)<=now?"On now":"Next class"}</h4>${classCard(x,now).replace("<b>"+esc(nameOf(x))+"</b>",`<b>${esc(dayName(x.dateIso))}${x.dateIso===isoToday()?"":", "+esc(fmtDate(x.dateIso,{day:"numeric",month:"short"}))}</b>`)}`:"")
+      +(g.held?`<h4>Held so far</h4>`:"")
       +(blank?`<button class="wide" data-fill="${esc(code)}">Mark the ${blank} unmarked as attended</button>`:"")
       +sessRows(g.sessions.filter(c=>dateTime(c,"endTime")<=now).reverse(),true)
       +(g.next?`<h4>Coming up</h4>${sessRows(g.sessions.filter(c=>dateTime(c,"endTime")>now),false)}`:"");
+  },
+  share(){
+    const k=state.shareKind,can=state.shareBlob&&canShareFile();
+    return headOf("Share as a picture")+`<div class="seg">${[["day","This day"],["week","This week"]].map(([v,l])=>`<button data-sharekind="${v}" class="${v===k?"on":""}" aria-pressed="${v===k}">${l}</button>`).join("")}</div><div class="shot">${state.shareUrl?`<img src="${state.shareUrl}" alt="Picture of the timetable">`:`<p class="quiet">Drawing your picture</p>`}</div><button class="wide main" id="shareGo" ${state.shareUrl?"":"disabled"}>${ic("share")}${can?"Share picture":"Save picture"}</button>`;
   },
   changes(){
     const l=state.notifications;
@@ -979,20 +1109,71 @@ const SHEETS={
   hello(){return headOf("Welcome to BL07",`<p class="when">Your classes, the mess menu and campus buses.</p>`)+`<form id="nameForm" class="hello"><label for="nameIn">What should we call you?</label><input id="nameIn" maxlength="60" autocomplete="name" placeholder="Your name"><button class="wide main">Continue</button></form>`}
 };
 
+/* ---- the timetable as a picture ---- */
+const shareFile=()=>new File([state.shareBlob],`BL07-${state.shareKind}-${state.day}.png`,{type:"image/png"});
+function canShareFile(){try{return!!navigator.canShare&&navigator.canShare({files:[shareFile()]})}catch{return false}}
+let _drawing=0;
+async function openShare(kind){
+  state.shareKind=kind;if(state.shareUrl)URL.revokeObjectURL(state.shareUrl);state.shareUrl="";state.shareBlob=null;
+  if(sheet.open&&sheetKind==="share")refreshSheet();else openSheet("share");
+  const id=++_drawing;
+  try{const blob=await drawShare(kind);if(id!==_drawing)return;state.shareBlob=blob;state.shareUrl=URL.createObjectURL(blob);if(sheet.open&&sheetKind==="share")refreshSheet()}
+  catch(e){if(id===_drawing){closeSheet();showToast("Couldn't draw the picture. Try again")}}
+}
+async function drawShare(kind){
+  const W=1080,P=56,sky=phaseNow(),dark=sky==="evening"||sky==="night",css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim();
+  const mon=mondayOf(state.day),days=(kind==="day"?[state.day]:Array.from({length:7},(_,i)=>addDays(mon,i)).filter(d=>onDay(d).some(c=>c.status!=="Cancelled")||HOLIDAYS[d])).map(iso=>({iso,list:onDay(iso).filter(c=>c.status!=="Cancelled")}));
+  const img=new Image();img.src=`sky-${sky}.webp`;
+  await Promise.all([img.decode(),document.fonts.load("800 60px Jakarta"),document.fonts.load("600 30px Inter")]);
+  const top=560,rowH=kind==="day"?148:118,gap=16,headH=kind==="day"?0:84;
+  let H=top+40;days.forEach(d=>{H+=headH+Math.max(1,d.list.length)*(rowH+gap)+(kind==="day"?0:14)});if(!days.length)H+=140;H+=130;
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");
+  const box=(x,y,w,h,r,f)=>{g.fillStyle=f;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
+  const text=(t,x,y,font,fill,max)=>{g.font=font;g.fillStyle=fill;let s=t;if(max)while(g.measureText(s).width>max&&s.length>2)s=s.slice(0,-2).trimEnd()+"…";g.fillText(s,x,y);return g.measureText(s).width};
+  g.fillStyle=v("--bg");g.fillRect(0,0,W,H);
+  const ih=W*img.height/img.width;g.drawImage(img,0,top+30-ih,W,ih);if(top+30-ih>0){g.fillStyle=v("--top");g.fillRect(0,0,W,top+31-ih)}
+  const glow=g.createRadialGradient(180,130,0,180,130,620);glow.addColorStop(0,dark?"rgba(12,12,44,.62)":"rgba(255,255,255,.72)");glow.addColorStop(1,dark?"rgba(12,12,44,0)":"rgba(255,255,255,0)");g.fillStyle=glow;g.fillRect(0,0,W,top);
+  g.letterSpacing="-3px";text(kind==="day"?fmtDate(state.day,{weekday:"long"}):"Timetable",P,138,"800 98px Jakarta",v("--on"));g.letterSpacing="-0.5px";
+  text(kind==="day"?fmtDate(state.day,{day:"numeric",month:"long"}):mon.slice(0,7)===addDays(mon,6).slice(0,7)?`${Number(mon.slice(8))} to ${fmtDate(addDays(mon,6),{day:"numeric",month:"long"})}`:`${fmtDate(mon,{day:"numeric",month:"short"})} to ${fmtDate(addDays(mon,6),{day:"numeric",month:"short"})}`,P,198,"700 44px Jakarta",v("--on"));
+  box(0,top-10,W,H,[56,56,0,0],v("--bg"));
+  let y=top+40;
+  if(!days.length)text("No classes this week",P,y+60,"700 46px Jakarta",v("--ink"));
+  days.forEach(d=>{
+    if(kind!=="day"){text(fmtDate(d.iso,{weekday:"long"}),P,y+50,"800 44px Jakarta",v("--ink"));g.textAlign="right";text(fmtDate(d.iso,{day:"numeric",month:"long"}),W-P,y+50,"600 32px Inter",v("--mu"));g.textAlign="left";y+=headH}
+    if(!d.list.length){box(P,y,W-2*P,rowH,34,v("--card"));text(HOLIDAYS[d.iso]?`${HOLIDAYS[d.iso]}, holiday`:"No classes",P+38,y+rowH/2+14,"700 40px Jakarta",v("--ink"));y+=rowH+gap}
+    d.list.forEach(c=>{
+      const slot=!isSession(c),ink=slot?"#fff":"#10201F";box(P,y,W-2*P,rowH,34,slot?"#2F333F":colorFor(c.code));if(!slot)box(P,y,W-2*P,rowH,34,"rgba(255,255,255,.18)");
+      g.textAlign="right";const tw=text(fmtTime(c.startTime),W-P-38,y+rowH/2+15,"800 44px Jakarta",ink);g.textAlign="left";
+      const n=subjectSessionOrdinal(c),sub=slot?`Until ${fmtTime(c.endTime)}`:[`Until ${fmtTime(c.endTime)}`,roomText(c),n?`session ${n}`:""].filter(Boolean).join(", ");
+      text(nameOf(c),P+38,y+rowH/2-6,"800 40px Jakarta",ink,W-2*P-tw-116);text(sub,P+38,y+rowH/2+38,"600 28px Inter",ink,W-2*P-tw-116);y+=rowH+gap;
+    });
+    if(kind!=="day")y+=14;
+  });
+  text("BL07 Planner",P,H-66,"800 32px Jakarta",v("--ink"));
+  text("Campus picture painted from a photo by Somebodywhoyouknow, CC BY-SA 4.0",P,H-30,"500 21px Inter",v("--mu"));
+  return new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error("empty")),"image/png"));
+}
+async function shareGo(){
+  if(!state.shareBlob)return;
+  if(canShareFile()){try{await navigator.share({files:[shareFile()]});return}catch(e){if(e.name==="AbortError")return}}
+  const a=document.createElement("a");a.href=state.shareUrl;a.download=shareFile().name;a.click();showToast("Picture saved");
+}
+
 /* ---- render + navigation ---- */
 const RENDER={today:renderToday,schedule:renderSchedule,mess:renderMess,bus:renderBus};
 function render(reload){
   if(reload)state.classes=filteredClasses();
   paintSky();
   const t=isoToday();
-  if(t!==state.lastToday){if(state.day===state.lastToday){state.day=t;state.month=t.slice(0,7)}if(state.messDay===state.lastToday)state.messDay=t;state.lastToday=t}
+  if(t!==state.lastToday){state.lastToday=t;toToday()}          /* a new day always opens on itself */
   $$(".av").forEach(a=>{a.textContent=(String(state.profile.name||"").trim()[0]||"?").toUpperCase()});
   RENDER[state.tab]();
 }
+function toToday(){const t=isoToday();state.day=t;state.month=t.slice(0,7);state.messDay=t;state.meal=null}
 function go(tab){
   if(!TABS.includes(tab))tab="today";
   if(tab===state.tab&&$(`#tab-${tab}`).classList.contains("on")){scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});return}
-  scrollAt[state.tab]=scrollY;state.tab=tab;
+  scrollAt[state.tab]=scrollY;state.tab=tab;toToday();scrollAt.schedule=scrollAt.mess=0;   /* tabs open on today */
   $$(".tab").forEach(s=>s.classList.toggle("on",s.id===`tab-${tab}`));
   $$("#nav button").forEach(b=>{const on=b.dataset.go===tab;b.classList.toggle("on",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")});
   $("#nav").style.setProperty("--i",TABS.indexOf(tab));
@@ -1024,7 +1205,17 @@ document.addEventListener("click",e=>{
   if(!b){if(e.target===sheet)closeSheet();return}
   const d=b.dataset;
   if("close"in d)return closeSheet();
+  if("back"in d)return backSheet();
   if(d.go)return go(d.go);
+  if("catch"in d){const h=homeStop();state.busFrom=h;state.busTo="PGP Auditorium";state.earlier=false;save(KEYS.busRoute,{from:h,to:state.busTo});closeSheet();return state.tab==="bus"?render():go("bus")}
+  if(d.messgo){const v=d.messgo,m=d.mealgo||(state.tab==="today"&&b.classList.contains("row")?"breakfast":null);if(state.tab!=="mess")go("mess");state.messDay=v;state.meal=m||(v===isoToday()?null:"breakfast");render();scrollTo(0,0);return play("#messBody","from-r")}
+  if(d.dish){
+    const id=dishId(d.dish),had=state.dishes.has(id);had?state.dishes.delete(id):state.dishes.add(id);save(KEYS.dishes,[...state.dishes]);haptic();render();
+    if(had)return showToast("Removed from your favourites");
+    const n=nextServing(id);return showToast(n?`Saved. Next up ${dayName(n.iso)==="Today"?"today":dayName(n.iso)==="Tomorrow"?"tomorrow":"on "+dayName(n.iso)}, ${n.meal.label.toLowerCase()}`:"Saved");
+  }
+  if(d.share)return void openShare(d.share);
+  if(d.sharekind)return void(d.sharekind!==state.shareKind&&openShare(d.sharekind));
   if(b.classList.contains("av"))return openSheet("profile");
   if(d.class)return openSheet("class",d.class);
   if(d.att)return setAtt(d.att);
@@ -1051,6 +1242,8 @@ document.addEventListener("click",e=>{
   if(d.sheet)return d.sheet==="changes"?openChanges():openSheet(d.sheet);
   if(d.ics){const c=state.classes.find(x=>classIdentity(x)===d.ics);if(c)downloadClassIcs(c);return}
   switch(b.id){
+    case"toToday":{const back=isoToday()<(state.tab==="mess"?state.messDay:state.day);toToday();render();scrollTo(0,0);return play(state.tab==="mess"?"#messBody":"#schedBody",back?"from-l":"from-r")}
+    case"shareGo":return void shareGo();
     case"swap":[state.busFrom,state.busTo]=[state.busTo,state.busFrom];state.earlier=false;save(KEYS.busRoute,{from:state.busFrom,to:state.busTo});haptic();render();return play("#busBody","rise");
     case"earlier":state.earlier=!state.earlier;return render();
     case"openChanges":return openChanges();
@@ -1069,13 +1262,14 @@ document.addEventListener("submit",e=>{
   state.profile={...load(KEYS.profile,{}),name};save(KEYS.profile,state.profile);localStorage.setItem(KEYS.onboarded,"true");render();
   if(sheetKind==="hello")closeSheet();else{refreshSheet();showToast("Saved")}
 });
-sheet.addEventListener("cancel",e=>{e.preventDefault();closeSheet()});
+sheet.addEventListener("cancel",e=>{e.preventDefault();backSheet()});
 /* a sideways swipe on the day or month bar moves a week or a month */
 let sx=null,sy=0;
 $("#schedTop").addEventListener("touchstart",e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
 $("#schedTop").addEventListener("touchend",e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;sx=null;if(Math.abs(dx)<44||Math.abs(dy)>Math.abs(dx))return;state.view==="month"?shiftMonth(dx<0?1:-1):shiftDay(dx<0?7:-7)},{passive:true});
-window.addEventListener("storage",e=>{if(!e.key||e.key.startsWith("classbl07")){state.profile=load(KEYS.profile,{name:""});state.notifications=load(KEYS.notifications,[]);render(true)}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){render();maybeRefreshCalendar()}});
+window.addEventListener("storage",e=>{if(!e.key||e.key.startsWith("classbl07")){state.profile=load(KEYS.profile,{name:""});state.notifications=load(KEYS.notifications,[]);state.dishes=new Set(load(KEYS.dishes,[]));render(true)}});
+let awayAt=0;
+document.addEventListener("visibilitychange",()=>{if(document.hidden)awayAt=Date.now();else{if(awayAt&&Date.now()-awayAt>10*60e3&&!sheet.open)toToday();render();maybeRefreshCalendar()}});
 setInterval(()=>{if(!document.hidden){render();maybeRefreshCalendar()}},20000);
 
 /* a living sky: slow clouds and birds by day, stars after dark, light on the water */
