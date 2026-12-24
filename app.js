@@ -2,7 +2,7 @@
    Shared rules first, taken from classic/app.js as they are; the interface follows. */
 (() => {
 "use strict";
-const KEYS={profile:"classbl07-nova-profile-v1",snapshot:"classbl07-nova-snapshot-v1",notifications:"classbl07-nova-notifications-v1",onboarded:"bl07_onboarded_v2",busRoute:"classbl07-nova-bus-route-v1",leavingSoon:"classbl07-nova-leaving-soon-v1",attendance:"classbl07-nova-attendance-v1",dishes:"classbl07-nova-dishes-v1"};
+const KEYS={profile:"classbl07-nova-profile-v1",snapshot:"classbl07-nova-snapshot-v1",notifications:"classbl07-nova-notifications-v1",onboarded:"bl07_onboarded_v2",busRoute:"classbl07-nova-bus-route-v1",leavingSoon:"classbl07-nova-leaving-soon-v1",attendance:"classbl07-nova-attendance-v1",dishes:"classbl07-nova-dishes-v1",exams:"classbl07-nova-exams-v1"};
 const COURSE_COLORS={SM:"#4a90d9",DBST:"#3b4ea8",AIB:"#7c5cd6",OS:"#a855c7",CV:"#d1479b",PM:"#c2415c",POM:"#d4632f",CB:"#c8961a",SBM:"#8a9b2e",NWW:"#4fa54f",MAAS:"#1f7a4d",ACC:"#2fb896",IS:"#35b8c4",MBGAI:"#e3b65c",FSA:"#5ab0e8",MFSA:"#b88ae8",GC:"#ef7a66",SI:"#43bd94",EPIS:"#ec86bd"};
 const HOLIDAYS=Object.freeze({"2026-08-15":"Independence Day",...(window.TERM4_HOLIDAYS||{})});
 const SESSION_KINDS={
@@ -83,7 +83,7 @@ function fmtTime(t){const[h,m]=t.split(":").map(Number);return dtf("en-IN",{hour
 
 function fmtDate(iso,o={weekday:"long",day:"numeric",month:"short"}){return dtf("en-IN",{...o,timeZone:APP_TZ}).format(zoned(iso,"12:00"))}
 const EXAM_SLOT_LABELS={forenoon:"Forenoon",afternoon:"Afternoon",evening:"Evening"};
-function examOn(iso){return(window.EXAM_DATA||[]).find(e=>e.date===iso)}
+const examOn=iso=>examRows(iso).length>0;
 function subjectSessions(code){const want=canonical(code);return state.classes.filter(c=>c.status!=="Cancelled"&&canonical(c.code)===want).sort((a,b)=>dateTime(a)-dateTime(b))}
 /* The programme office numbers its own sessions and the feed carries that number, so
    it is used in preference to counting position in a list. The two agree today, but
@@ -500,6 +500,13 @@ function downloadClassIcs(c){
   setTimeout(()=>URL.revokeObjectURL(url),2000);
   showToast("Added to your calendar app");
 }
+/* All-day entries: the sheet says forenoon or afternoon, not a clock time. */
+function downloadExamIcs(){
+  const now=new Date().toISOString().replace(/[-:]/g,"").split(".")[0]+"Z",flat=d=>d.replace(/-/g,""),L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//BL07//Term Planner//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:BL07 exams"];
+  myExams().forEach(e=>L.push("BEGIN:VEVENT",`UID:exam-${e.date}-${e.slot}-${loose(e.subject).slice(0,24)}@bl07`,`DTSTAMP:${now}`,`DTSTART;VALUE=DATE:${flat(e.date)}`,`DTEND;VALUE=DATE:${flat(addDays(e.date,1))}`,icsFold(`SUMMARY:${icsEscape(`Exam (${slotName(e).toLowerCase()}): ${e.subject}`)}`),icsFold(`DESCRIPTION:${icsEscape("Be there 15 minutes early with your ID card. Time and room to be announced by the Programmes Office.")}`),"END:VEVENT"));
+  const url=URL.createObjectURL(new Blob([[...L,"END:VCALENDAR"].join("\r\n")],{type:"text/calendar;charset=utf-8"})),a=document.createElement("a");
+  a.href=url;a.download="BL07-exams.ics";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);showToast("Exams saved for your calendar");
+}
 function busStopLabel(stop){
   if(stop==="Phase V Campus")return"Phase 5";
   if(stop==="PGP Auditorium")return"Auditorium";
@@ -598,18 +605,17 @@ function stopOffsetMinutes(){return 0}
    The window is short and fixed for the same reason - ten minutes at the outside,
    and never longer than the ride itself, so a one-stop hop does not advertise for ten
    minutes. Past that the service reads as gone, because by then it almost certainly
-   is. Returns how many minutes ago it left, or 0 when the line does not apply -
-   including for a service that starts where you are, which cannot be on its way to
-   you. */
+   is. Returns how many minutes ago it left, or 0 when the line does not apply. */
 const ON_WAY_MAX_MINS=10;
 function enRouteMinutes(bus,stop,now=new Date(),dayIso=null){
-  if(!bus||bus.from===stop)return 0;
+  if(!bus)return 0;
   const left=serviceDepartureAt(bus,stop,now,dayIso);
   const ride=travelMinutes(bus,bus.from,stop);
-  if(!ride)return 0;
-  const window=Math.min(ride,ON_WAY_MAX_MINS);
+  if(bus.from!==stop&&!ride)return 0;
+  /* From your own stop it is news for the full ten minutes: you want to know you just missed it. */
+  const window=ride?Math.min(ride,ON_WAY_MAX_MINS):ON_WAY_MAX_MINS;
   const ago=(now-left)/60000;
-  return ago>=0&&ago<window?Math.max(1,Math.round(ago)):0;
+  return ago>=0&&ago<window?Math.max(1,Math.floor(ago)):0;
 }
 function travelMinutes(bus,from,to){
   const stops=routeStops(bus),i=stops.indexOf(from),j=stops.indexOf(to);
@@ -694,9 +700,9 @@ function isLastBus(bus,iso=busServiceDateIso()){return lastBusKeys(iso).has(`${b
 const TABS=["today","schedule","mess","bus"];
 const q=new URLSearchParams(location.search);
 const state={tab:"today",view:"week",classes:[],profile:load(KEYS.profile,{name:""}),notifications:load(KEYS.notifications,[]),
-  day:isoToday(),month:isoToday().slice(0,7),messDay:isoToday(),meal:null,earlier:false,calError:"",
+  day:isoToday(),month:isoToday().slice(0,7),messDay:isoToday(),meal:null,calError:"",
   busFrom:load(KEYS.busRoute,{}).from||"C&D Housing",busTo:load(KEYS.busRoute,{}).to||"PGP Auditorium",
-  busDay:null,attendance:null,lastToday:isoToday(),dishes:new Set([].concat(load(KEYS.dishes,[])).filter(x=>typeof x==="string")),shareUrl:"",shareBlob:null,shareKind:"day"};
+  attendance:null,lastToday:isoToday(),dishes:new Set([].concat(load(KEYS.dishes,[])).filter(x=>typeof x==="string")),shareUrl:"",shareBlob:null,shareKind:"day"};
 const scrollAt={};
 function showToast(message){
   const t=$("#toast");t.textContent=message;t.classList.add("on");
@@ -723,7 +729,23 @@ const longSpan=mins=>{mins=Math.max(1,Math.round(mins));if(mins<60)return`${mins
 const roomText=c=>c.room||(/cr\s+[\w-]+/i.exec(c.venue||"")||[""])[0];
 const nameOf=c=>isSession(c)?c.course:c.title||c.course;
 const onDay=iso=>state.classes.filter(c=>c.dateIso===iso);
-const examRows=iso=>{const e=examOn(iso);return e?Object.entries(e.slots).map(([slot,x])=>({slot:EXAM_SLOT_LABELS[slot],...x})):[]};
+/* End-term papers. Yours are the ones that match your courses, plus or minus what you tick. */
+const examId=e=>`${e.date}|${e.slot}|${e.subject}`;
+const loose=t=>String(t||"").toLowerCase().replace(/[^a-z]/g,"").replace(/s(?=analysis)/,"");
+function isMine(e){
+  const set=load(KEYS.exams,{})[examId(e)];if(typeof set==="boolean")return set;
+  return state.classes.some(c=>isSession(c)&&((e.code&&canonical(c.code)===e.code)||loose(c.course)===loose(e.subject)));
+}
+const allExams=()=>(window.TERM4_EXAMS||[]);
+const myExams=()=>allExams().filter(isMine);
+const slotName=e=>EXAM_SLOT_LABELS[e.slot];
+/* The sheet gives no clock times, so a paper counts as over only once its half of the day is. */
+const examOver=(e,today=isoToday(),m=nowMins())=>e.date<today||(e.date===today&&m>=(e.slot==="forenoon"?780:1080));
+const nextExam=()=>myExams().find(e=>!examOver(e))||null;
+const daysTo=iso=>Math.round((zoned(iso,"12:00")-zoned(isoToday(),"12:00"))/864e5);
+const inDays=iso=>{const k=daysTo(iso);return k<0?"Done":k===0?"Today":k===1?"Tomorrow":`In ${k} days`};
+const examRows=iso=>{const old=(window.EXAM_DATA||[]).find(e=>e.date===iso);return[...(old?Object.entries(old.slots).map(([slot,x])=>({date:iso,slot,...x})):[]),...myExams().filter(e=>e.date===iso)]};
+const examRow=e=>`<button class="row ${examOver(e)?"past":""}" data-sheet="exams"><span class="t exam">${slotName(e)==="Forenoon"?"Fore&shy;noon":"After&shy;noon"}</span><i style="background:${colorFor(e.code)}"></i><span class="x"><b>${esc(e.subject)}</b><span>End-term exam</span></span></button>`;
 const phaseNow=()=>{const f=q.get("sky");if(["morning","afternoon","evening","night"].includes(f))return f;const m=nowMins();return m>=300&&m<660?"morning":m>=660&&m<1020?"afternoon":m>=1020&&m<1140?"evening":"night"};
 /* Only touches the page when something really changed, so the clock can tick without
    disturbing a scroll, a focus ring or a finger already on its way down. */
@@ -847,28 +869,32 @@ function renderToday(){
     card=`<em>${roll(pill,"pill")}</em><b>${esc(nameOf(n))}</b><span>${esc(when)}</span>${isSession(n)&&n.faculty?`<small>${esc(n.faculty)}</small>`:""}${tagHtml(n)}${live?`<i class="prog"><u style="width:${part}%"></u></i>`:""}`;
     wash=colorFor(n.code);
   }
-  const nx=$("#nextCard");put(nx,card);nx.dataset.class=n?classIdentity(n):"";nx.disabled=!n;nx.setAttribute("aria-label",nx.innerText.replace(/\s+/g," "));nx.style.setProperty("--c",wash||"var(--act)");
+  /* the exam takes the top card once it comes before any class */
+  const xe=nextExam(),exFirst=xe&&(!n||xe.date<n.dateIso);
+  if(exFirst){card=`<em>${roll(daysTo(xe.date)>1?`Exam in ${daysTo(xe.date)} days`:`Exam ${inDays(xe.date).toLowerCase()}`,"pill")}</em><b>${esc(xe.subject)}</b><span>${esc(fmtDate(xe.date,{weekday:"long",day:"numeric",month:"long"}))}, ${slotName(xe).toLowerCase()}</span><small>Be there 15 minutes early, with your ID card</small>`;wash=colorFor(xe.code)}
+  const nx=$("#nextCard");put(nx,card);if(exFirst)nx.dataset.sheet="exams";else delete nx.dataset.sheet;nx.dataset.class=n&&!exFirst?classIdentity(n):"";nx.disabled=!n&&!exFirst;nx.setAttribute("aria-label",nx.innerText.replace(/\s+/g," "));nx.style.setProperty("--c",wash||"var(--act)");
   const fresh=state.notifications.filter(x=>!x.read);
   put("#changeLine",fresh.length?`<button class="change" id="openChanges"><span>${fresh.length===1?`<b>${esc(fresh[0].title)}</b>`:`<b>${fresh.length} schedule changes</b>`}</span><u>See ${fresh.length===1?"it":"them"}</u></button>`:"");
-  const ex=examRows(today).map(e=>`<div class="row"><span class="t exam">Exam</span><i style="background:${colorFor(e.code)}"></i><span class="x"><b>${esc(e.subject)}</b><span>${esc(e.slot)}</span></span></div>`).join("");
+  const exl=examRows(today),ex=exl.length?`<div class="surf">${exl.map(examRow).join("")}</div>`:"";
   const hol=HOLIDAYS[today]?`<p class="quiet">${esc(HOLIDAYS[today])}, institute holiday</p>`:"";
   /* once the day's last class ends, tomorrow comes first and today moves below it */
-  const active=list.filter(c=>c.status!=="Cancelled"),over=n&&!active.some(c=>dateTime(c,"endTime")>now),rows=l=>`<div class="surf">${l.map(c=>classRow(c,now)).join("")}</div>`;
+  const active=list.filter(c=>c.status!=="Cancelled"),over=(n||xe)&&!active.some(c=>dateTime(c,"endTime")>now)&&exl.every(e=>examOver(e)),rows=l=>`<div class="surf">${l.map(c=>classRow(c,now)).join("")}</div>`;
   const head=(t,u)=>`<h3 class="gh">${esc(t)}<u>${esc(u)}</u></h3>`;
-  const mine2=list.length?head(over?"Today":dayCount(list),over?dayCount(list):freeLine(list,now))+(over?"":ribbon(list,now))+ex+rows(list):ex||hol?ex:`<p class="quiet">No classes today</p>`;
+  const mine2=list.length?head(over?"Today":dayCount(list),over?dayCount(list):freeLine(list,now))+(over?"":ribbon(list,now))+ex+rows(list):ex?head("Today",`${exl.length} exam${exl.length===1?"":"s"}`)+ex:hol?"":`<p class="quiet">No classes today</p>`;
   let next2="";
   if(over){
     const t=addDays(today,1),tl=onDay(t),ta=tl.filter(c=>c.status!=="Cancelled"),bf=mealMains(CAMPUS_DATA.mess[dayKey(t)],"breakfast");
-    next2=head("Tomorrow",fmtDate(t,{weekday:"long",day:"numeric",month:"long"}))+(ta.length?ribbon(tl,now):"")+`<div class="surf"><button class="row" data-messgo="${t}"><span class="t">8:00<small>am</small></span><i style="background:#F0A63C"></i><span class="x"><b>Breakfast</b><span>${esc(joinDishes(bf))}</span></span></button>${tl.map(c=>classRow(c,now)).join("")}${ta.length?"":`<p class="quiet">${HOLIDAYS[t]?esc(HOLIDAYS[t])+", institute holiday":"No classes tomorrow"}</p>`}</div>`;
+    next2=head("Tomorrow",fmtDate(t,{weekday:"long",day:"numeric",month:"long"}))+(ta.length?ribbon(tl,now):"")+`<div class="surf"><button class="row" data-messgo="${t}"><span class="t">8:00<small>am</small></span><i style="background:#F0A63C"></i><span class="x"><b>Breakfast</b><span>${esc(joinDishes(bf))}</span></span></button>${examRows(t).map(examRow).join("")}${tl.map(c=>classRow(c,now)).join("")}${ta.length||examOn(t)?"":`<p class="quiet">${HOLIDAYS[t]?esc(HOLIDAYS[t])+", institute holiday":"No classes tomorrow"}</p>`}</div>`;
   }
-  put("#todayList",hol+(list.length?next2+mine2:mine2+next2));
+  const xk=xe?daysTo(xe.date):99,line=xe&&!exFirst&&xk<=30?`<button class="xline" data-sheet="exams"><span class="xn"><b>${xk}</b><small>day${xk===1?"":"s"}</small></span><span class="x"><b>${xe===myExams()[0]?"First exam":"Next exam"}</b><small>${esc(xe.subject)}</small><small>${esc(fmtDate(xe.date,{weekday:"short",day:"numeric",month:"long"}))}, ${slotName(xe).toLowerCase()}</small></span>${ic("right")}</button>`:"";
+  put("#todayList",hol+(list.length?next2+mine2:mine2+next2)+line);
   /* meal: the one being served, else the next one */
   const m=nowMins(),serving=mealServingAt(m),ahead=mealNextAt(m),mt=serving||ahead||MEAL_WINDOWS[0],mIso=serving||ahead?today:addDays(today,1);
   const menu=CAMPUS_DATA.mess[dayKey(mIso)];
-  const bus=nextBus(now);
+  const bus=nextBus(now),gone=routeBuses(now).filter(x=>enRouteMinutes(x.b,state.busFrom,now)).pop();
   const loved=mealDishes(menu,mt.key).filter(isFav);
   put("#todayTiles",`<button class="tile meal" data-messgo="${mIso}">${PIC.meal}<span>${esc(mt.label)}, ${esc(fmtTime(minsToTimeStr(mt.from)))}</span><b>${esc(joinDishes(mealMains(menu,mt.key)))}</b>${loved.length?`<span class="fv">${ic("heart")}${esc(loved[0])}</span>`:""}</button>
-    <button class="tile ride" data-go="bus">${PIC.bus}<span>${esc(busStopShort(state.busFrom))} to ${esc(busStopShort(state.busTo))}</span>${bus?`<b class="big">${roll(fmtTime(hhmmOf(bus.d)),"tile")}</b><span>From ${esc(busStopLabel(bus.b.from))}</span>`:`<b>No direct bus</b>`}</button>`);
+    <button class="tile ride" data-go="bus">${PIC.bus}<span>${esc(busStopShort(state.busFrom))} to ${esc(busStopShort(state.busTo))}</span>${bus?`<b class="big">${roll(fmtTime(hhmmOf(bus.d)),"tile")}</b><span>From ${esc(busStopLabel(bus.b.from))}${bus.nextDay&&busServiceDateIso(now)===today?", tomorrow":""}</span>${gone?`<span class="gone">${esc(fmtTime(hhmmOf(gone.d)))} left ${enRouteMinutes(gone.b,state.busFrom,now)} min ago</span>`:""}`:`<b>No direct bus</b>`}</button>`);
   const cache=loadCalCache(),mine=calSessions().length;
   put("#syncLine",mine?`Your calendar, read ${esc(compactAgo(Date.now()-cache.at))} <button id="syncNow">Refresh</button>`:`Built-in timetable <button id="openProfile2">Connect your calendar</button>`);
 }
@@ -887,17 +913,17 @@ function dayHead(iso){
   return`<div class="dh"><div><h3>${esc(word)}</h3><p>${esc(full)}</p></div>${backPill(iso!==t)}<button class="round" data-share="day" aria-label="Share this day as a picture">${ic("share")}</button></div>`;
 }
 function weekLine(iso){
-  const mon=mondayOf(iso),days=Array.from({length:7},(_,i)=>addDays(mon,i)),n=days.map(d=>onDay(d).filter(c=>isSession(c)&&c.status!=="Cancelled").length),k=n.reduce((a,b)=>a+b,0),top=Math.max(...n),name=i=>fmtDate(days[i],{weekday:"long"});
+  const mon=mondayOf(iso),days=Array.from({length:7},(_,i)=>addDays(mon,i)),n=days.map(d=>onDay(d).filter(c=>isSession(c)&&c.status!=="Cancelled").length),k=n.reduce((a,b)=>a+b,0),xw=days.reduce((a,d)=>a+examRows(d).length,0),top=Math.max(...n),name=i=>fmtDate(days[i],{weekday:"long"});
   const busy=top>1&&n.filter(x=>x===top).length===1?`Busiest ${name(n.indexOf(top))}`:"",f=n.map((x,i)=>x||onDay(days[i]).some(c=>c.status!=="Cancelled")||examOn(days[i])?-1:i).filter(i=>i>=0),free=!f.length?"No free day":f.length>2?`${f.length} days free`:`${f.map(name).join(" and ")} free`;
-  return`<button class="wk" data-share="week" aria-label="Share this week as a picture"><span class="bars" aria-hidden="true">${n.map((x,i)=>`<i class="${days[i]===isoToday()?"now":""}" style="height:${x?Math.round(8+x/Math.max(top,1)*20):4}px"></i>`).join("")}</span><span class="x"><b>${k?`${k} class${k===1?"":"es"} this week`:"No classes this week"}</b><small>${k?esc([busy,free].filter(Boolean).join(", ")):"A clear week on the timetable"}</small></span>${ic("share")}</button>`;
+  return`<button class="wk" data-share="week" aria-label="Share this week as a picture"><span class="bars" aria-hidden="true">${n.map((c,i)=>{const x=c+examRows(days[i]).length;return`<i class="${days[i]===isoToday()?"now":""}" style="height:${x?Math.round(8+Math.min(1,x/Math.max(top,2))*20):4}px"></i>`}).join("")}</span><span class="x"><b>${[k?`${k} class${k===1?"":"es"}`:"",xw?`${xw} exam${xw===1?"":"s"}`:""].filter(Boolean).join(" and ")||"No classes"} this week</b><small>${k||xw?esc([busy,free].filter(Boolean).join(", ")):"A clear week on the timetable"}</small></span>${ic("share")}</button>`;
 }
 function dayBlock(iso,now,small,lead){
   const list=onDay(iso),ex=examRows(iso),k=list.filter(c=>isSession(c)&&c.status!=="Cancelled").length;
-  const head=lead?dayHead(iso):`<h3 class="gh">${esc(fmtDate(iso,{weekday:"long",day:"numeric",month:"long"}))}<u>${iso===isoToday()?"Today":k?`${k} class${k===1?"":"es"}`:""}</u></h3>`;
+  const head=lead?dayHead(iso):`<h3 class="gh">${esc(fmtDate(iso,{weekday:"long",day:"numeric",month:"long"}))}<u>${iso===isoToday()?"Today":[k?`${k} class${k===1?"":"es"}`:"",ex.length?`${ex.length} exam${ex.length===1?"":"s"}`:""].filter(Boolean).join(", ")}</u></h3>`;
   const hol=HOLIDAYS[iso]?`<p class="quiet">${esc(HOLIDAYS[iso])}, institute holiday</p>`:"";
-  return head+hol+ex.map(e=>`<div class="card slot"><span><b>${esc(e.subject)}</b><small>Exam</small></span><span class="n">${esc(e.slot)}</span></div>`).join("")+(list.length?list.map(c=>classCard(c,now,small)).join(""):ex.length||hol?"":`<p class="quiet">No classes</p>`);
+  return head+hol+ex.map(e=>`<button class="card xcard ${examOver(e)?"past":""}" style="--c:${colorFor(e.code)}" data-sheet="exams"><span><b>${esc(e.subject)}</b><small>End-term exam</small></span><span class="n">${slotName(e)}</span></button>`).join("")+(list.length?list.map(c=>classCard(c,now,small)).join(""):ex.length||hol?"":`<p class="quiet">No classes</p>`);
 }
-const dots=iso=>onDay(iso).filter(c=>c.status!=="Cancelled").map(c=>`<a style="background:${colorFor(c.code)}"></a>`).join("");
+const dots=iso=>onDay(iso).filter(c=>c.status!=="Cancelled").map(c=>`<a style="background:${colorFor(c.code)}"></a>`).join("")+examRows(iso).map(()=>`<a class="xm"></a>`).join("");
 /* today always wears the sun's colour, whichever day you are looking at */
 function dayStrip(sel,attr,mark=()=>""){
   const mon=mondayOf(sel),today=isoToday();
@@ -911,7 +937,7 @@ function renderSchedule(){
     put("#schedTop",`<div class="bar glass days"><button class="nav" data-week="-7" aria-label="Previous week">${ic("left")}</button>${dayStrip(state.day,"day",dots)}<button class="nav" data-week="7" aria-label="Next week">${ic("right")}</button></div>`);
     const end=addDays(mondayOf(state.day),6),out=[weekLine(state.day),dayBlock(state.day,now,false,true)];
     for(let d=addDays(state.day,1);d<=end;d=addDays(d,1))if(onDay(d).length||examOn(d)||HOLIDAYS[d])out.push(dayBlock(d,now));
-    if(out.length===2){const nx=state.classes.find(c=>c.dateIso>end&&c.status!=="Cancelled");if(nx)out.push(`<button class="jump" data-day="${nx.dateIso}">Next class is ${esc(fmtDate(nx.dateIso,{weekday:"long",day:"numeric",month:"long"}))}</button>`)}
+    if(out.length===2&&!examOn(state.day)){const xf=nextExam(),nx=state.classes.find(c=>c.dateIso>end&&c.status!=="Cancelled");if(nx)out.push(`<button class="jump" data-day="${nx.dateIso}">Next class is ${esc(fmtDate(nx.dateIso,{weekday:"long",day:"numeric",month:"long"}))}</button>`);else if(xf&&xf.date>end)out.push(`<button class="jump" data-day="${xf.date}">Exams start ${esc(fmtDate(xf.date,{weekday:"long",day:"numeric",month:"long"}))}</button>`)}
     put("#schedBody",out.join(""));
   }else if(v==="month"){
     const first=state.month+"-01",lead=(zoned(first,"12:00").getDay()+6)%7,[y,mo]=state.month.split("-").map(Number),len=new Date(Date.UTC(y,mo,0)).getUTCDate();
@@ -921,17 +947,21 @@ function renderSchedule(){
     put("#schedBody",h+"</div>"+(state.day.slice(0,7)===state.month?dayBlock(state.day,now,true,true):`<div class="dh"><p class="quiet x">Tap a date to see its classes</p>${backPill(true)}</div>`));
   }else if(v==="courses"){
     const by=courseList(now);
-    put("#schedBody",termCard(now)+by.map(g=>`<button class="course" data-course="${esc(g.code)}" style="--c:${colorFor(g.code)}"><b>${esc(g.title)}</b><span>${esc(g.when)}</span><i class="prog"><u style="width:${g.total?Math.min(100,g.held/g.total*100):0}%"></u></i><span class="two"><span>${g.held} held, ${g.total-g.held} left</span><span>${g.att.marked?`${g.att.attended} attended, ${g.att.absent} missed`:g.held?"Nothing marked yet":""}</span></span></button>`).join("")||`<p class="quiet">No courses found</p>`);
+    put("#schedBody",termCard(now)+examCard()+by.map(g=>`<button class="course" data-course="${esc(g.code)}" style="--c:${colorFor(g.code)}"><b>${esc(g.title)}</b><span>${esc(g.when)}</span><i class="prog"><u style="width:${g.total?Math.min(100,g.held/g.total*100):0}%"></u></i><span class="two"><span>${g.held} held, ${g.total-g.held} left</span><span>${g.att.marked?`${g.att.attended} attended, ${g.att.absent} missed`:g.held?"Nothing marked yet":""}</span></span></button>`).join("")||`<p class="quiet">No courses found</p>`);
   }else{
     const by=new Map();state.classes.filter(isSession).forEach(c=>{const k=c.faculty||"Faculty to be announced",g=by.get(k)||{codes:new Map(),list:[]};g.codes.set(canonical(c.code),c.course);g.list.push(c);by.set(k,g)});
     put("#schedBody",[...by].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,g])=>{const nx=g.list.find(c=>c.status!=="Cancelled"&&dateTime(c,"endTime")>now);return`<div class="fac" style="--c:${colorFor([...g.codes.keys()][0])}"><b>${esc(name)}</b><span>${esc([...g.codes.values()].join(", "))}</span><span>${nx?`Next: ${esc(dayWord(nx.dateIso))}, ${esc(fmtTime(nx.startTime))}`:"All sessions done"}</span></div>`}).join(""));
   }
 }
+function examCard(){
+  const m=myExams(),x=nextExam();if(!m.length||!x)return"";
+  return`<button class="xline" data-sheet="exams"><span class="xn"><b>${daysTo(x.date)}</b><small>days</small></span><span class="x"><b>Your ${m.length} end-term exam${m.length===1?"":"s"}</b><small>${esc(fmtDate(m[0].date,{day:"numeric",month:"long"}))} to ${esc(fmtDate(m[m.length-1].date,{day:"numeric",month:"long"}))}</small></span>${ic("right")}</button>`;
+}
 function termCard(now){
   const all=state.classes.filter(c=>isSession(c)&&c.status!=="Cancelled"),left=all.filter(c=>dateTime(c,"endTime")>now),meta=window.TERM4_META||{};
   if(!all.length)return"";
-  const s=all[0].dateIso<(meta.startIso||"9")?all[0].dateIso:meta.startIso,lastC=all[all.length-1].dateIso,e=meta.endIso&&meta.endIso>lastC?meta.endIso:lastC,t0=+zoned(s,"00:00"),t1=+zoned(e,"23:59"),pc=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)).toFixed(1);
-  const today=isoToday(),pts=[...Object.entries(HOLIDAYS).filter(([d])=>d>=s&&d<=e).map(([d,n])=>[d,n,"#F0705A"]),[lastC,"Last class","var(--ink)"],...(e!==lastC?[[e,"Term ends","var(--mu)"]]:[])].sort((a,b)=>a[0].localeCompare(b[0]));
+  const s=all[0].dateIso<(meta.startIso||"9")?all[0].dateIso:meta.startIso,lastC=all[all.length-1].dateIso,mx=myExams(),e=mx.length?mx[mx.length-1].date:meta.endIso&&meta.endIso>lastC?meta.endIso:lastC,t0=+zoned(s,"00:00"),t1=+zoned(e,"23:59"),pc=t=>Math.max(0,Math.min(100,(t-t0)/(t1-t0)*100)).toFixed(1);
+  const today=isoToday(),pts=[...Object.entries(HOLIDAYS).filter(([d])=>d>=s&&d<=e).map(([d,n])=>[d,n,"#F0705A"]),[lastC,"Last class","var(--ink)"],...(mx.length?[[mx[0].date,"Exams begin","#B06CF0"],[e,"Exams end","var(--mu)"]]:e!==lastC?[[e,"Term ends","var(--mu)"]]:[])].sort((a,b)=>a[0].localeCompare(b[0]));
   return`<div class="tc"><h3>${left.length?`${left.length} class${left.length===1?"":"es"} left this term`:"All classes are done"}</h3><p>${all.length-left.length} of ${all.length} held so far</p><div class="tl"><u style="width:${pc(+now)}%"></u>${pts.map(([d,,c])=>`<i style="left:${pc(+zoned(d,"12:00"))}%;background:${c}"></i>`).join("")}</div>${pts.filter(([d])=>d>=today).map(([d,n,c])=>{const k=Math.round((zoned(d,"12:00")-zoned(today,"12:00"))/864e5);return`<div class="mi"><i style="background:${c}"></i><b>${esc(n)}</b><span>${esc(fmtDate(d,{weekday:"short",day:"numeric",month:"short"}))}, ${k?`in ${k} day${k===1?"":"s"}`:"today"}</span></div>`}).join("")}</div>`;
 }
 function courseList(now){
@@ -1022,13 +1052,7 @@ function catchHtml(c){
   const l=busesFor(c,now),o=l[l.length-1],p=l[l.length-2],home=homeStop(),t=x=>esc(fmtTime(hhmmOf(x.d)));
   return`<h4>Getting there from ${esc(busStopLabel(home))}</h4><${o?`button data-bus="${esc(busId(o,c.dateIso,home,"PGP Auditorium"))}"`:"div"} class="catch">${ic("bus")}<span class="x">${o?`<b>${t(o)} from ${esc(busStopShort(o.b.from))}${o.b.staff?", staff bus":""}</b><small>The last bus that gets you there in time.${p?` The one before is ${t(p)}.`:""}</small>`:`<b>No bus gets there in time</b><small>Nothing left on this route before ${esc(fmtTime(c.startTime))}</small>`}</span>${o?ic("right"):""}</${o?"button":"div"}>`;
 }
-/* ---- the bus board: a day and a route ---- */
-const busIso=(now=new Date())=>state.busDay||busServiceDateIso(now);
-/* Just after midnight the buses still running belong to the night before. */
-function busDayName(iso,now=new Date()){
-  const svc=busServiceDateIso(now),cal=isoToday();
-  return iso===svc?(svc===cal?"Today":"Tonight"):iso===cal?"Today":iso===addDays(cal,1)?"Tomorrow":fmtDate(iso,{weekday:"short",day:"numeric",month:"short"});
-}
+/* ---- the bus board: the next twenty-four hours on your route ---- */
 const busId=(o,iso,on=state.busFrom,off=state.busTo)=>[iso,o.b.time,o.b.from,o.b.to,on,off].join("|");
 const tiny=s=>({"Main Gate":"Gate","PGP Auditorium":"Audi"})[s]||busStopShort(s);
 function lineOf(b,full){
@@ -1059,33 +1083,35 @@ function roadSvg(bus){
   ${bus?`<g ${go?"":`transform="translate(${a} ${roadY(a)})"`}>${go?`<animateMotion path="${ride}" keyPoints="0;0;1;1" ${ease}/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.06;.94;1" dur="${dur}s" repeatCount="indefinite"/>`:""}<g transform="translate(-36 -50)"><ellipse cx="36" cy="43" rx="38" ry="4" fill="#0A1C19" opacity=".45"/><g><circle cx="75" cy="29" r="15" fill="url(#hl)"/><rect x="1" y="1" width="70" height="36" rx="8" fill="url(#by)"/><path d="M8 1H64Q70 1 71 8H2Q2 1 8 1Z" fill="#FFF1BD" opacity=".7"/><rect x="6" y="9" width="45" height="13" rx="3" fill="#2A3F42"/><rect x="7.5" y="10.5" width="12.5" height="10" rx="1.6" fill="url(#bw)"/><rect x="22" y="10.5" width="12.5" height="10" rx="1.6" fill="url(#bw)"/><rect x="36.5" y="10.5" width="13" height="10" rx="1.6" fill="url(#bw)"/><path d="M55 9H67Q70 9 70.5 13L71 24H55Z" fill="#2A3F42"/><path d="M57 11H66Q68.4 11 68.8 14L69.4 22H57Z" fill="url(#bw)"/><rect x="1" y="26" width="70" height="3" fill="#C2452F"/><rect x="68" y="28.5" width="3.4" height="4.5" rx="1.4" fill="#FFF8DA"/>${go?'<animateTransform attributeName="transform" type="translate" values="0 0;0 -.8;0 0" dur=".42s" repeatCount="indefinite"/>':""}</g>${wheel(16)}${wheel(56)}</g></g>`:""}</svg>`;
 }
 function renderBus(){
-  const now=new Date(),svc=busServiceDateIso(now),iso=busIso(now),live=iso===svc,day=routeBuses(now,iso),n=live?nextBus(now):day[0]?{...day[0]}:null;
+  const now=new Date(),svc=busServiceDateIso(now),day=routeBuses(now),n=nextBus(now),at=x=>esc(fmtTime(hhmmOf(x.d)));
   put("#busTop",`<div class="bar glass pick"><button data-pick="from"><span>From</span><b>${esc(busStopLabel(state.busFrom))}${ic("down")}</b></button><button class="swap" data-swap aria-label="Swap From and To">${ic("swap")}</button><button data-pick="to"><span>To</span><b>${esc(busStopLabel(state.busTo))}${ic("down")}</b></button></div>`);
-  put("#busBar",`<button data-pick="from" aria-label="From ${esc(busStopLabel(state.busFrom))}, change">${esc(busStopLabel(state.busFrom))}</button><button class="sw" data-swap aria-label="Swap From and To">${ic("swap")}</button><button data-pick="to" aria-label="To ${esc(busStopLabel(state.busTo))}, change">${esc(busStopLabel(state.busTo))}</button><button class="dy" data-sheet="busday" aria-label="${esc(busDayName(iso,now))}, change day">${esc(busDayName(iso,now))}</button>`);
-  const tm=addDays(svc,1),other=iso!==svc&&iso!==tm,at=x=>esc(fmtTime(hhmmOf(x.d)));
-  let h=`<div class="seg" id="busSeg"><button data-busday="${svc}" class="${live?"on":""}" aria-pressed="${live}">${busDayName(svc,now)}</button><button data-busday="${tm}" class="${iso===tm?"on":""}" aria-pressed="${iso===tm}">${busDayName(tm,now)}</button><button data-sheet="busday" class="${other?"on":""}" aria-pressed="${other}">${other?esc(busDayName(iso,now)):"Pick a day"}</button></div>`;
+  const ti=nextBusDayIso(svc);
+  put("#busBar",`<button data-pick="from" aria-label="From ${esc(busStopLabel(state.busFrom))}, change">${esc(busStopLabel(state.busFrom))}</button><button class="sw" data-swap aria-label="Swap From and To">${ic("swap")}</button><button data-pick="to" aria-label="To ${esc(busStopLabel(state.busTo))}, change">${esc(busStopLabel(state.busTo))}</button>${n?`<button class="dy" data-bus="${esc(busId(n,n.nextDay?ti:svc))}" aria-label="Next bus ${at(n)}">${at(n)}</button>`:""}`);
   put("#road",roadSvg(n&&n.b));
-  if(!n){put("#busBody",h+`<div class="nobus"><b>No direct bus</b><span>${esc(state.busFrom===state.busTo?"From and To are the same stop.":"Nothing runs between these two stops. Try another pair.")}</span></div>`);return}
-  const info=busDayInfo(iso),gone=live?day.filter(x=>x.d<=now):[],ahead=live?day.filter(x=>x.d>now):day,prev=gone[gone.length-1],ago=prev?enRouteMinutes(prev.b,state.busFrom,now):0,end=day[day.length-1],night=nowMins()>=1020||nowMins()<BUS_DAY_START_MIN;
-  if(info)h+=`<div class="left"><span><b>${esc(info.label)}</b> special timetable</span></div>`;
-  if(prev&&ago)h+=`<div class="left"><span><b>${at(prev)}</b> left ${esc(busStopLabel(prev.b.from))} ${ago} min ago</span></div>`;
-  const ti=nextBusDayIso(svc),first=live&&ahead.length<2?(ahead.length?routeBuses(now,ti)[0]:n):null,tw=busDayName(ti,now).toLowerCase();
-  if(live&&ahead.length)h+=nextCard(ahead[0],iso,now,ahead.length===1?`Last bus ${night?"tonight":"today"}`:"Next bus",ahead.length===1);
-  else if(live)h+=nextCard(n,ti,now,`First bus ${tw}`,false);
-  else h+=`<div class="dh"><div><h3>${day.length} bus${day.length===1?"":"es"}</h3><p>First ${at(day[0])}, last ${at(end)}</p></div></div>`;
-  /* the day as one line, top to bottom; long waits are said out loud */
-  const rest=live?ahead.slice(1):day,shown=state.earlier?[...gone,...rest]:rest;let p=-1,was=null,tl="";
-  if(gone.length)tl+=`<button class="ev" id="earlier" aria-expanded="${state.earlier}"><i class="nd"></i>${state.earlier?"Hide":"Show"} ${gone.length} earlier bus${gone.length===1?"":"es"}${ic("down")}</button>`;
-  shown.forEach((x,i)=>{
-    const k=periodOf(x.b),past=live&&x.d<=now,before=i?shown[i-1]:live&&!state.earlier?ahead[0]:null,wait=before&&!(live&&before.d<=now&&x.d>now)?(x.d-before.d)/60000:0;
-    if(live&&state.earlier&&!past&&!was){tl+=`<p class="nowl"><i class="nd"></i>Now, ${esc(fmtTime(minsToTimeStr(nowMins())))}</p>`;was=1}
+  if(!n){put("#busBody",`<div class="nobus"><b>No direct bus</b><span>${esc(state.busFrom===state.busTo?"From and To are the same stop.":"Nothing runs between these two stops. Try another pair.")}</span></div>`);return}
+  const ahead=day.filter(x=>x.d>now),end=day[day.length-1],night=nowMins()>=1020||nowMins()<BUS_DAY_START_MIN,tw=svc===isoToday()?"tomorrow":"today",info=busDayInfo(svc),info2=busDayInfo(ti);
+  let h=info?`<div class="left"><span><b>${esc(info.label)}</b> special timetable</span></div>`:"";
+  /* the ones you may just have missed, or that are still on their way to you */
+  day.filter(x=>x.d<=now&&enRouteMinutes(x.b,state.busFrom,now)).forEach(x=>{
+    const ago=enRouteMinutes(x.b,state.busFrom,now),here=x.b.from===state.busFrom;
+    h+=`<button class="left" data-bus="${esc(busId(x,svc))}"><span><b>${at(x)}</b> ${now-x.d<60000?`is leaving ${esc(busStopLabel(x.b.from))} now`:`left ${esc(busStopLabel(x.b.from))} ${ago} min ago`}${x===end?`<small>${here?"That was the last bus":"This is the last bus"} ${night?"tonight":"today"}</small>`:""}</span></button>`;
+  });
+  h+=ahead.length?nextCard(ahead[0],svc,now,ahead.length===1?`Last bus ${night?"tonight":"today"}`:"Next bus",ahead.length===1):nextCard(n,ti,now,`First bus ${tw}`,false);
+  /* One line for the next twenty-four hours: the rest of today, then on into tomorrow up to
+     this same time. The timetable is the same every day, so nothing is said twice. */
+  const mark=(now-zoned(svc,"00:00"))/60000,rest=ahead.slice(1),later=routeBuses(now,ti).filter(x=>(info||info2||serviceMinutes(x.b)<=mark)&&!(n.nextDay&&x.b===n.b));
+  let tl="",p=-1;
+  const add=(x,iso,before)=>{
+    const k=periodOf(x.b),wait=before?(x.d-before.d)/60000:0,last=iso===svc&&x===end;
     if(wait>=90)tl+=`<p class="gap"><i class="nd"></i>No bus for ${esc(longSpan(wait))}</p>`;
     if(k!==p){tl+=`<h3 class="pd"><i class="nd">${PIC_P[k]}</i>${PERIODS[k][0]}</h3>`;p=k}
-    const isEnd=x===end&&!past;
-    tl+=busRow(x,iso,`${past?"past":""} ${isEnd?"end":""}`,[past?(x===prev&&ago?`${ago} min ago`:"Gone"):"",x.b.staff&&!past?"Staff bus":"",isEnd?"Last bus":""].filter(Boolean).slice(0,2).join(", "));
-  });
-  if(live&&state.earlier&&!was&&gone.length)tl+=`<p class="nowl"><i class="nd"></i>Now, ${esc(fmtTime(minsToTimeStr(nowMins())))}</p>`;
-  if(first)tl+=`<button class="ev nxd" data-busday="${ti}"><i class="nd"></i><span class="x">${ahead.length?`Then ${at(first)} ${tw}`:`All buses ${tw}`}</span>${ic("right")}</button>`;
+    tl+=busRow(x,iso,last?"end":"",[x.b.staff?"Staff bus":"",last?"Last bus":""].filter(Boolean).join(", "));
+  };
+  rest.forEach((x,i)=>add(x,svc,i?rest[i-1]:ahead[0]));
+  if(later.length){
+    if(ahead.length)tl+=`<div class="nxt"><b>${tw==="today"?"Later today":"Tomorrow"}</b><span>${info2?esc(info2.label)+", special timetable":"Same times every day"}</span></div>`;
+    p=-1;later.forEach((x,i)=>add(x,ti,i?later[i-1]:n.nextDay?n:null));
+  }
   put("#busBody",h+(tl?`<div class="tml">${tl}</div>`:"")+`<p class="quiet small">Each time is when the bus leaves its first stop. Tap a bus to see its stops.</p>`);
 }
 /* the slim bar takes over once the big From and To have scrolled away */
@@ -1111,7 +1137,7 @@ addEventListener("scroll",onScroll,{passive:true});
 /* after a change made from the slim bar, the list starts again from its top */
 function busChanged(dir="rise"){
   const up=$("#busBar").classList.contains("on");render();
-  if(up)scrollTo(0,scrollY+$("#busBody .seg").getBoundingClientRect().top-$("#busBar").offsetHeight-12);
+  if(up)scrollTo(0,scrollY+$("#busBody").firstElementChild.getBoundingClientRect().top-$("#busBar").offsetHeight-12);
   paintBusBar();play("#busBody",dir);
 }
 
@@ -1193,15 +1219,11 @@ const SHEETS={
   bus(id){
     const [iso,time,from,to,on,off]=id.split("|"),b=busesForDate(iso).find(x=>x.time===time&&x.from===from&&x.to===to);if(!b)return headOf("This bus is not on the timetable");
     const now=new Date(),d=serviceDepartureAt(b,on,now,iso),names=routeStops(b),a=names.indexOf(on),z=names.indexOf(off),wait=travelMinutes(b,b.from,on),ride=travelMinutes(b,on,off),cal=isoFromDate(d),w=dayName(cal),mins=(d-now)/60000;
-    const full=fmtDate(cal,{weekday:"long",day:"numeric",month:"long"}),when=`${w==="Today"||w==="Tomorrow"?w+", ":""}${full}`;
+    const small=minutes(time)<BUS_DAY_START_MIN,when=mins<=0?`${longSpan(-mins)} ago`:small&&iso===busServiceDateIso(now)?(time==="00:00"?"Tonight at midnight":"Tonight, after midnight"):w==="Today"||w==="Tomorrow"?w:fmtDate(cal,{weekday:"long",day:"numeric",month:"long"});
     return headOf(`${esc(fmtTime(hhmmOf(d)))} from ${esc(busStopLabel(b.from))}`,`<p class="when">${esc(when)}</p>`)
       +`<div class="chips">${mins>0&&mins<720?`<span>Leaves in ${esc(longSpan(mins))}</span>`:mins<=0?"<span>Already left</span>":""}<span>About ${ride} min ride</span>${b.staff?"<span>Staff bus</span>":""}${isLastBus(b,iso)?"<span>Last one this way</span>":""}</div>`
       +`<div class="jr">${names.map((s,i)=>`<div class="${i===a||i===z?"me":""} ${i>=a&&i<z?"go":""} ${i<a||i>z?"off":""}"><i></i><b>${esc(busStopLabel(s))}</b><span>${i===a?(wait?`Get on, about ${wait} min after it starts`:"Get on here"):i===z?"Get off here":!i?`Starts ${esc(fmtTime(hhmmOf(d)))}`:""}</span></div>`).join("")}</div>`
-      +`<button class="wide main" id="busSend" data-text="${esc(`Bus at ${fmtTime(hhmmOf(d))} from ${busStopLabel(b.from)}, ${full}. Get on at ${busStopLabel(on)}, get off at ${busStopLabel(off)}.`)}">${ic("share")}Send to a friend</button>`;
-  },
-  busday(){
-    const now=new Date(),svc=busServiceDateIso(now),cur=busIso(now);
-    return headOf("Buses on which day?")+`<div class="dg">${Array.from({length:14},(_,i)=>{const d=addDays(svc,i),nm=busDayName(d,now),word=/^(Today|Tomorrow|Tonight)$/.test(nm);return`<button data-busday="${d}" class="${d===cur?"on":""}" aria-pressed="${d===cur}"><span>${word?nm:esc(fmtDate(d,{weekday:"short"}))}</span><b>${Number(d.slice(8))}</b><small>${busDayInfo(d)?"Special":esc(fmtDate(d,{month:"short"}))}</small></button>`}).join("")}</div>`;
+      +`<button class="wide main" id="busSend" data-text="${esc(`Bus at ${fmtTime(hhmmOf(d))} from ${busStopLabel(b.from)}, every day. Get on at ${busStopLabel(on)}, get off at ${busStopLabel(off)}.`)}">${ic("share")}Send to a friend</button>`;
   },
   course(code){
     const now=new Date(),g=courseList(now).find(x=>x.code===code);if(!g)return headOf("Course not found");
@@ -1209,11 +1231,21 @@ const SHEETS={
     const who=[...new Set(g.sessions.map(c=>c.faculty).filter(Boolean))].join(", "),cr=creditsFor(code),room=g.sessions[0]&&usualRoom(g.sessions[0]),stat=(v,l)=>`<div><b>${v}</b><span>${l}</span></div>`,x=g.next;
     return headOf(esc(g.title),`<p class="when">${esc([who,cr?`${cr} credits`:"",room].filter(Boolean).join(", "))}</p>`)
       +`<div class="stats" style="--c:${colorFor(code)}">${stat(g.held,"held")}${stat(g.total-g.held,"left")}${stat(a.pct==null?"–":a.pct+"%",a.marked?`attended, ${a.attended} of ${a.marked} marked`:"attended, none marked")}</div>`
+      +myExams().filter(e=>e.code===code).map(e=>`<button class="xline" data-sheet="exams"><span class="xn"><b>${daysTo(e.date)<0?ic("check"):daysTo(e.date)}</b>${daysTo(e.date)<0?"":"<small>days</small>"}</span><span class="x"><b>End-term exam</b><small>${esc(fmtDate(e.date,{weekday:"long",day:"numeric",month:"long"}))}, ${slotName(e).toLowerCase()}</small></span></button>`).join("")
       +(x?`<h4>${dateTime(x)<=now?"On now":"Next class"}</h4>${classCard(x,now).replace("<b>"+esc(nameOf(x))+"</b>",`<b>${esc(dayName(x.dateIso))}${x.dateIso===isoToday()?"":", "+esc(fmtDate(x.dateIso,{day:"numeric",month:"short"}))}</b>`)}`:"")
       +(g.held?`<h4>Held so far</h4>`:"")
       +(blank?`<button class="wide" data-fill="${esc(code)}">Mark the ${blank} unmarked as attended</button>`:"")
       +sessRows(g.sessions.filter(c=>dateTime(c,"endTime")<=now).reverse(),true)
       +(g.next?`<h4>Coming up</h4>${sessRows(g.sessions.filter(c=>dateTime(c,"endTime")>now),false)}`:"");
+  },
+  exams(){
+    const all=allExams(),m=myExams(),rest=all.filter(e=>!isMine(e)),day=e=>fmtDate(e.date,{weekday:"short",day:"numeric",month:"short"});
+    const row=(e,on)=>`<div class="xr ${on&&examOver(e)?"past":""}" style="--c:${colorFor(e.code)}"><span class="xd"><b>${Number(e.date.slice(8))}</b><small>${esc(fmtDate(e.date,{weekday:"short"}))}</small></span><span class="x"><b>${esc(e.subject)}</b><small>${slotName(e)}${on?`, ${inDays(e.date).toLowerCase()}`:""}</small></span><button class="tk2 ${on?"on":""}" data-exam="${esc(examId(e))}" aria-pressed="${on}" aria-label="${on?"Remove from":"Add to"} your exams: ${esc(e.subject)}">${on?ic("check"):"Add"}</button></div>`;
+    return headOf("End-term exams",`<p class="when">${m.length?`${m.length} papers, ${esc(day(m[0]))} to ${esc(day(m[m.length-1]))}`:"Pick your papers below"}</p>`)
+      +(m.length?`<div class="xrs">${m.map(e=>row(e,true)).join("")}</div>`:"")
+      +`<div class="rules"><b>From the Programmes Office</b><ul><li>Be there 15 minutes early. Nobody is let in after that.</li><li>Carry your institute ID card.</li><li>No phones, smart watches or programmable calculators.</li></ul><p>The office has not given exact times or rooms yet.</p></div>`
+      +(m.length?`<button class="wide" id="examIcs">${ic("cal")}Add my exams to calendar</button>`:"")
+      +(rest.length?`<h4>Other papers</h4><p class="hint">Taking one of these? Add it, and it joins your schedule.</p><div class="xrs">${rest.map(e=>row(e,false)).join("")}</div>`:"");
   },
   share(){
     const k=state.shareKind,can=state.shareBlob&&canShareFile();
@@ -1224,14 +1256,14 @@ const SHEETS={
     return headOf("Schedule changes")+(l.length?`<div class="chg">${l.map(n=>`<div style="--c:${colorFor(n.course)}"><b>${esc(n.title)}</b><span>${esc(n.text)}</span></div>`).join("")}</div>`:`<p class="quiet">No changes so far. If the office moves or cancels a class, it shows up here.</p>`);
   },
   profile(){
-    const cache=loadCalCache(),on=calSessions().length,meta=window.TERM4_META||{},t0=zoned(meta.startIso,"00:00"),t1=zoned(meta.endIso,"23:59"),pct=Math.round(Math.max(0,Math.min(1,(Date.now()-t0)/(t1-t0)))*100),left=Math.max(0,Math.ceil((t1-Date.now())/864e5));
+    const cache=loadCalCache(),on=calSessions().length,meta=window.TERM4_META||{},t0=zoned(meta.startIso,"00:00"),t1=zoned((myExams().pop()||{}).date||meta.endIso,"23:59"),pct=Math.round(Math.max(0,Math.min(1,(Date.now()-t0)/(t1-t0)))*100),left=Math.max(0,Math.ceil((t1-Date.now())/864e5));
     const cr=enrolledCourses(),home=new URL("./",location.href).href;
     return headOf(esc(state.profile.name||"You"),`<p class="when">${esc(meta.term||"Term IV")}, ${cr.length} electives, ${cr.reduce((s,[,v])=>s+(v.credits||0),0)} credits</p>`)
       +`<div class="term"><i class="prog"><u style="width:${pct}%"></u></i><span class="two"><span>${pct}% of the term done</span><span>${left} days left</span></span></div>
       <section><h4>Google Calendar</h4><p class="hint">${on?`Connected. ${on} sessions, read ${esc(compactAgo(Date.now()-cache.at))}.`:"Not connected. You are seeing the built-in timetable. Connect your @iimk.ac.in account to follow your own electives and any changes."}</p>${state.calError?`<p class="warn">${esc(state.calError)}</p>`:""}
       ${on?`<div class="at"><button class="yes" id="syncNow2">${ic("refresh")}Refresh</button><button class="no" id="gOff">Disconnect</button></div>`:`<button class="wide main" id="gOn">${ic("cal")}Connect Google Calendar</button>`}</section>
       <section><h4>Your name</h4><form id="nameForm"><input id="nameIn" maxlength="60" autocomplete="name" value="${esc(state.profile.name||"")}" aria-label="Your name"><button>Save</button></form></section>
-      <section><button class="line" data-sheet="changes">Schedule changes<span>${state.notifications.length||"None"}</span></button><button class="line" id="shareApp" data-url="${esc(home)}">Share BL07 with a classmate${ic("share")}</button></section>
+      <section><button class="line" data-sheet="exams">End-term exams<span>${myExams().length||"None"}</span></button><button class="line" data-sheet="changes">Schedule changes<span>${state.notifications.length||"None"}</span></button><button class="line" id="shareApp" data-url="${esc(home)}">Share BL07 with a classmate${ic("share")}</button></section>
       <p class="credit">Campus picture painted from <a href="https://commons.wikimedia.org/wiki/File:LIVE_at_IIMK_Campus.jpg" target="_blank" rel="noopener">a photo by Somebodywhoyouknow</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. The painted version is shared on the same terms.</p><button class="old" id="oldDesign">Use the old design</button>`;
   },
   hello(){return headOf("Welcome to BL07",`<p class="when">Your classes, the mess menu and campus buses.</p>`)+`<form id="nameForm" class="hello"><label for="nameIn">What should we call you?</label><input id="nameIn" maxlength="60" autocomplete="name" placeholder="Your name"><button class="wide main">Continue</button></form>`}
@@ -1250,7 +1282,7 @@ async function openShare(kind){
 }
 async function drawShare(kind){
   const W=1080,P=56,sky=phaseNow(),dark=sky==="evening"||sky==="night",css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim();
-  const mon=mondayOf(state.day),days=(kind==="day"?[state.day]:Array.from({length:7},(_,i)=>addDays(mon,i)).filter(d=>onDay(d).some(c=>c.status!=="Cancelled")||HOLIDAYS[d])).map(iso=>({iso,list:onDay(iso).filter(c=>c.status!=="Cancelled")}));
+  const mon=mondayOf(state.day),days=(kind==="day"?[state.day]:Array.from({length:7},(_,i)=>addDays(mon,i)).filter(d=>onDay(d).some(c=>c.status!=="Cancelled")||HOLIDAYS[d]||examOn(d))).map(iso=>({iso,list:[...examRows(iso).map(e=>({exam:e,code:e.code})),...onDay(iso).filter(c=>c.status!=="Cancelled")]}));
   const img=new Image();img.src=`sky-${sky}.webp?v=341`;
   await Promise.all([img.decode(),document.fonts.load("800 60px Jakarta"),document.fonts.load("600 30px Inter")]);
   const top=560,rowH=kind==="day"?148:118,gap=16,headH=kind==="day"?0:84;
@@ -1272,10 +1304,10 @@ async function drawShare(kind){
     if(kind!=="day"){text(fmtDate(d.iso,{weekday:"long"}),P,y+50,"800 44px Jakarta",v("--ink"));g.textAlign="right";text(fmtDate(d.iso,{day:"numeric",month:"long"}),W-P,y+50,"600 32px Inter",v("--mu"));g.textAlign="left";y+=headH}
     if(!d.list.length){box(P,y,W-2*P,rowH,34,v("--card"));text(HOLIDAYS[d.iso]?`${HOLIDAYS[d.iso]}, holiday`:"No classes",P+38,y+rowH/2+14,"700 40px Jakarta",v("--ink"));y+=rowH+gap}
     d.list.forEach(c=>{
-      const slot=!isSession(c),ink=slot?"#fff":"#10201F";box(P,y,W-2*P,rowH,34,slot?"#2F333F":colorFor(c.code));if(!slot)box(P,y,W-2*P,rowH,34,"rgba(255,255,255,.18)");
-      g.textAlign="right";const tw=text(fmtTime(c.startTime),W-P-38,y+rowH/2+15,"800 44px Jakarta",ink);g.textAlign="left";
-      const n=subjectSessionOrdinal(c),sub=slot?`Until ${fmtTime(c.endTime)}`:[`Until ${fmtTime(c.endTime)}`,roomText(c),n?`session ${n}`:""].filter(Boolean).join(", ");
-      text(nameOf(c),P+38,y+rowH/2-6,"800 40px Jakarta",ink,W-2*P-tw-116);text(sub,P+38,y+rowH/2+38,"600 28px Inter",ink,W-2*P-tw-116);y+=rowH+gap;
+      const xx=c.exam,slot=!xx&&!isSession(c),ink=slot?"#fff":"#10201F";box(P,y,W-2*P,rowH,34,slot?"#2F333F":colorFor(c.code));if(!slot)box(P,y,W-2*P,rowH,34,"rgba(255,255,255,.18)");
+      g.textAlign="right";const tw=text(xx?slotName(xx):fmtTime(c.startTime),W-P-38,y+rowH/2+15,"800 44px Jakarta",ink);g.textAlign="left";
+      const n=xx?null:subjectSessionOrdinal(c),sub=xx?"End-term exam":slot?`Until ${fmtTime(c.endTime)}`:[`Until ${fmtTime(c.endTime)}`,roomText(c),n?`session ${n}`:""].filter(Boolean).join(", ");
+      text(xx?xx.subject:nameOf(c),P+38,y+rowH/2-6,"800 40px Jakarta",ink,W-2*P-tw-116);text(sub,P+38,y+rowH/2+38,"600 28px Inter",ink,W-2*P-tw-116);y+=rowH+gap;
     });
     if(kind!=="day")y+=14;
   });
@@ -1299,7 +1331,7 @@ function render(reload){
   $$(".av").forEach(a=>{a.textContent=(String(state.profile.name||"").trim()[0]||"?").toUpperCase()});
   RENDER[state.tab]();renderSlim();
 }
-function toToday(){const t=isoToday();state.day=t;state.month=t.slice(0,7);state.messDay=t;state.meal=null;state.busDay=null;state.earlier=false}
+function toToday(){const t=isoToday();state.day=t;state.month=t.slice(0,7);state.messDay=t;state.meal=null}
 function go(tab,dir="rise"){
   if(!TABS.includes(tab))tab="today";
   if(tab===state.tab&&$(`#tab-${tab}`).classList.contains("on")){scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});return}
@@ -1344,10 +1376,8 @@ document.addEventListener("click",e=>{
     return play(el,n<0?"from-l":"from-r");
   }
   if(d.go)return go(d.go);
-  if("swap"in d){[state.busFrom,state.busTo]=[state.busTo,state.busFrom];state.earlier=false;save(KEYS.busRoute,{from:state.busFrom,to:state.busTo});haptic();return busChanged()}
+  if("swap"in d){[state.busFrom,state.busTo]=[state.busTo,state.busFrom];save(KEYS.busRoute,{from:state.busFrom,to:state.busTo});haptic();return busChanged()}
   if(d.bus)return openSheet("bus",d.bus,b);
-  if(d.busday){const was=busIso();state.busDay=d.busday===busServiceDateIso()?null:d.busday;state.earlier=false;closeSheet();return busChanged(d.busday<was?"from-l":"from-r")}
-
   if(d.messgo){const v=d.messgo,m=d.mealgo||(state.tab==="today"&&b.classList.contains("row")?"breakfast":null);if(state.tab!=="mess")go("mess");state.messDay=v;state.meal=m||(v===isoToday()?null:"breakfast");render();scrollTo(0,0);return play("#messBody","from-r")}
   if(d.dish){
     const id=dishId(d.dish),had=state.dishes.has(id);had?state.dishes.delete(id):state.dishes.add(id);save(KEYS.dishes,[...state.dishes]);haptic();render();
@@ -1370,8 +1400,9 @@ document.addEventListener("click",e=>{
   if(d.stop){
     const other=sheetArg==="from"?"busTo":"busFrom",mine=sheetArg==="from"?"busFrom":"busTo";
     if(state[other]===d.stop)state[other]=state[mine];          /* picking the other end swaps them */
-    state[mine]=d.stop;state.earlier=false;save(KEYS.busRoute,{from:state.busFrom,to:state.busTo});closeSheet();return busChanged();
+    state[mine]=d.stop;save(KEYS.busRoute,{from:state.busFrom,to:state.busTo});closeSheet();return busChanged();
   }
+  if(d.exam){const all=load(KEYS.exams,{}),e=allExams().find(x=>examId(x)===d.exam);if(!e)return;all[d.exam]=!isMine(e);save(KEYS.exams,all);haptic();render();return refreshSheet()}
   if(d.course)return openSheet("course",d.course,b);
   if(d.fill){
     const all=loadAttendance();let n=0;
@@ -1384,8 +1415,8 @@ document.addEventListener("click",e=>{
   switch(b.id){
     case"toToday":{const back=isoToday()<(state.tab==="mess"?state.messDay:state.day);toToday();render();scrollTo(0,0);return play(state.tab==="mess"?"#messBody":"#schedBody",back?"from-l":"from-r")}
     case"shareGo":return void shareGo();
+    case"examIcs":return downloadExamIcs();
     case"busSend":{const text=d.text;if(navigator.share)navigator.share({text}).catch(()=>{});else navigator.clipboard?.writeText(text).then(()=>showToast("Copied. Paste it to a friend"));return}
-    case"earlier":state.earlier=!state.earlier;return render();
     case"openChanges":return openChanges();
     case"openProfile2":return openSheet("profile");
     case"syncNow":case"syncNow2":return void refreshSchedule();
