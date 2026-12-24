@@ -157,4 +157,4 @@ dialog[open] #sheetIn{animation:up .28s cubic-bezier(.2,.9,.3,1)}dialog[open]::b
 @media(max-width:379px){.pick{padding:0 8px 0 13px}.pick b{font-size:15px;gap:1px}.pick b .ic{width:15px;height:15px}.pick .swap{width:42px;height:42px;margin:0 8px 0 2px}}
 @media(max-width:359px){.hi b{font-size:18.5px}#nav{left:12px;right:12px}#nav button{font-size:13px}}
 @media(min-width:431px){.hero{height:calc(max(env(safe-area-inset-top),16px) + 252px)}#tab-schedule .hero,#tab-mess .hero,#tab-bus .hero{height:calc(max(env(safe-area-inset-top),16px) + 272px)}}
-#tab-bus .hero{overflow-x:clip}
+#road{overflow-x:clip}
