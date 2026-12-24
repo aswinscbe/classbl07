@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f1d">
+  <meta name="description" content="BL07 Planner — class schedule, campus buses and the mess menu for PGPBL07">
+  <meta name="apple-mobile-web-app-title" content="BL07">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../icons/favicon-16.png" sizes="16x16" type="image/png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <!-- Fonts are self-hosted (see fonts/ and the @font-face block at the top of
+       styles.css), so there are no font CDNs to preconnect to and nothing to fall
+       back from on a filtered network. Preloaded because they are render-blocking
+       for the headline. -->
+  <link rel="preload" href="../fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/jakarta-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    (function(){
+      try{
+        var raw=localStorage.getItem("classbl07-nova-profile-v1");
+        var pref=raw?(JSON.parse(raw).theme||"system"):"system";
+        var dark=window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var t=pref==="system"?(dark?"dark":"light"):pref;
+        document.documentElement.dataset.theme=t;
+      }catch(e){document.documentElement.dataset.theme="dark"}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20260928-nova220">
+  <title>BL07 Planner</title>
+  <link rel="preconnect" href="https://accounts.google.com">
+  <link rel="preconnect" href="https://www.googleapis.com">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <button class="brand" data-go="home" aria-label="Open Home">
+        <img class="brand-mark" src="../icons/icon-192.png" alt="" width="34" height="34">
+        <span class="brand-copy"><strong>BL07</strong><small id="topbarPageLabel">Home</small></span>
+      </button>
+
+      <nav class="desktop-nav" aria-label="Primary">
+        <button class="desktop-nav-item active" data-page-target="home"><span data-icon="home"></span>Home</button>
+        <button class="desktop-nav-item" data-page-target="calendar"><span data-icon="calendar"></span>Planner</button>
+        <button class="desktop-nav-item" data-page-target="campus"><span data-icon="campus"></span>Campus</button>
+        <button class="desktop-nav-item" data-page-target="attendance"><span data-icon="check"></span>Attendance</button>
+        <button class="desktop-nav-item" data-page-target="profile"><span data-icon="profile"></span>Profile</button>
+      </nav>
+
+      <div class="top-actions">
+        <span class="topbar-clock" id="topbarClock" aria-hidden="true"><b id="topbarClockMain">—:—</b><small id="topbarClockAlt"></small></span>
+        <span class="sync-pill" id="syncPill"><i></i><span>Connecting</span></span>
+        
+        <button class="icon-button refresh-button" id="refreshButton" aria-label="Refresh schedule from your calendar" title="Refresh schedule from your calendar"><span data-icon="refresh"></span></button>
+        <button class="icon-button notification-button" id="notificationButton" aria-label="Open notifications">
+          <span data-icon="bell"></span><b id="notificationBadge" hidden>0</b>
+        </button>
+        <button class="icon-button" id="themeToggle" aria-label="Toggle theme"><span data-icon="theme"></span></button>
+      </div>
+    </header>
+
+    <div class="offline-banner" id="offlineBanner" hidden>
+      <span class="offline-dot"></span>
+      <span>You're offline — showing your last saved schedule.</span>
+    </div>
+
+    <main class="page-wrap">
+      <section class="page active" id="homePage" data-page="home">
+        <div class="page-heading home-heading">
+          <div>
+            <p class="overline" id="todayLabel">TODAY</p>
+            <h1 id="greeting">Good evening.</h1>
+            <p class="home-sync-text" id="homeSyncText">Checking the latest schedule…</p>
+          </div>
+          <div class="date-orbit" aria-hidden="true">
+            <span id="dateOrbitDay">06</span>
+            <small id="dateOrbitMonth">AUG</small>
+          </div>
+        </div>
+
+        <div class="home-layout">
+          <div class="home-main">
+          <div class="home-col-main">
+            <section class="hero-card is-loading" id="focusPanel" aria-live="polite">
+              <div class="hero-date-ribbon" id="heroDateRibbon" hidden><span data-icon="calendar"></span><span id="heroDateRibbonText"></span></div>
+              <div class="hero-status-row">
+                <span class="hero-status" id="focusStatusTag"><i id="focusPulse"></i><span class="hero-empty-icon" id="focusEmptyIcon" hidden></span><span id="focusKicker">Checking</span></span>
+                <div class="hero-status-right">
+                  <span class="hero-day-count" id="heroDayCount" hidden></span>
+                </div>
+              </div>
+              <div class="hero-cancel-flag" id="heroCancelFlag" hidden><span data-icon="close"></span><span id="heroCancelText"></span></div>
+              <div class="hero-course-line">
+                <span class="hero-code" id="focusCode">—</span>
+                <h2 id="focusTitle">&nbsp;</h2>
+              </div>
+              <div class="hero-time-row">
+                <div class="hero-time" id="focusRange">—:— – —:—</div>
+                <div class="hero-ring" id="heroRing" hidden>
+                  <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-track" cx="18" cy="18" r="15"></circle><circle class="ring-fill" id="heroRingFill" cx="18" cy="18" r="15"></circle></svg>
+                </div>
+              </div>
+              <div class="hero-live-progress" id="heroLiveProgress" hidden><span id="heroLiveProgressFill"></span></div>
+              <div class="hero-pills" id="heroPills"></div>
+              <p class="hero-insight" id="heroInsight" hidden></p>
+
+            </section>
+
+            <section class="hero-day-section day-panel">
+              <div class="hero-day-head">
+                <div class="hero-day-nav">
+                  <button type="button" class="hero-day-arrow" id="timelinePrevDay" aria-label="Previous day"><span data-icon="chevron-left"></span></button>
+                  <span class="hero-day-label" id="timelineDateTitle">Today</span>
+                  <button type="button" class="hero-day-arrow" id="timelineNextDay" aria-label="Next day"><span data-icon="chevron-right"></span></button>
+                </div>
+                <span class="count-chip hero-day-chip" id="progressSummary">0 / 0</span>
+              </div>
+              <div class="day-shape-bar" id="dayShapeBar"></div>
+              <div id="todayProgressRail"></div>
+            </section>
+
+            <section class="attendance-prompt" id="attendancePrompt" hidden></section>
+
+            <section class="silent-update-strip" id="silentUpdateStrip" hidden>
+              <div class="silent-update-icon"><span data-icon="spark"></span></div>
+              <div><strong id="silentUpdateTitle">Schedule updated</strong><p id="silentUpdateText">New changes are available.</p></div>
+              <button class="text-button" id="openUpdatesFromHome">View</button>
+            </section>
+
+            <section class="free-run-card" id="freeRunCard" hidden>
+              <header><span class="frc-tag" id="freeRunTag">OPEN STRETCH</span><span class="frc-len" id="freeRunLen"></span></header>
+              <h3 id="freeRunTitle">Free until —</h3>
+              <div class="frc-span"><span class="frc-end frc-from"><b id="freeRunFromTime">—</b><small id="freeRunFromDay">—</small></span><span class="frc-bar"><i></i></span><span class="frc-end frc-to"><b id="freeRunToTime">—</b><small id="freeRunToDay">—</small></span></div>
+              <p class="frc-sub" id="freeRunSub"></p>
+            </section>
+        <div class="today-strips" id="todayStrips">
+              <button type="button" class="today-strip" id="freeBlockStrip" hidden></button>
+              <button type="button" class="today-strip" id="messStrip" hidden></button>
+            </div>
+
+            <p class="rail-section-label">This week's classes</p>
+            <p class="week-digest" id="weekDigest" hidden></p>
+            <div class="week-heatmap" id="weekHeatmap"></div>
+            <div class="home-legend" id="homeLegend"></div>
+
+          </div>
+
+          <div class="home-col-side">
+            <section class="term-overview-card panel">
+              <div class="term-progress-head">
+                <div class="term-ring" id="termHomeRing">
+                  <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="ring-track" cx="32" cy="32" r="26"></circle><g id="termRingSegments"></g></svg>
+                  <b id="termProgressPct">0%</b>
+                </div>
+                <div class="term-progress-copy">
+                  <p class="overline">TERM IV · PROGRESS</p>
+                  <p class="term-progress-line"><strong id="termDone">0</strong> done · <strong id="termLeft">0</strong> left</p>
+                  <p class="term-progress-sub" id="termProgressSub">—</p>
+                </div>
+              </div>
+              <div class="term-strip" id="termStrip" hidden></div>
+              <div class="course-progress" id="courseProgress"></div>
+            </section>
+          </div>
+
+        </div>
+
+        </div>
+      </section>
+
+      <section class="page" id="calendarPage" data-page="calendar">
+        <div class="page-heading"><div><p class="overline">TERM IV · ELECTIVES</p><h1>Planner</h1></div></div>
+        <div class="tab-row">
+          <div class="subtabs" id="plannerTabs">
+            <button class="subtab active" data-planner-tab="calendar"><span data-icon="calendar"></span>Schedule</button>
+            <button class="subtab" data-planner-tab="courses"><span data-icon="spark"></span>Courses</button>
+            <button class="subtab" data-planner-tab="faculty"><span data-icon="faculty"></span>Faculty</button>
+          </div>
+        </div>
+
+        <section class="planner-view active" data-planner-view="calendar">
+
+          <article class="panel week-planner">
+            <div class="week-card">
+              <div class="week-card-head">
+                <button type="button" class="week-arrow" id="weekScanPrev" aria-label="Previous week"><span data-icon="chevron-left"></span></button>
+                <button type="button" class="week-card-mid" id="jumpToTodayPill" aria-label="Jump to today">
+                  <span class="week-card-date" id="weekCardDate">—</span>
+                  <span class="week-card-sub" id="weekCardSub">—</span>
+                </button>
+                <button type="button" class="week-arrow" id="weekScanNext" aria-label="Next week"><span data-icon="chevron-right"></span></button>
+              </div>
+              <div class="week-strip" id="weekStrip"></div>
+              <div class="week-card-foot">
+                <button type="button" class="week-cal-btn" id="openMonthPicker"><span data-icon="calendar"></span><span id="weekCalBtnLabel">September 2026</span></button>
+              </div>
+            </div>
+
+            <div class="week-tools">
+              <div class="filter-chips week-tool-chips" id="agendaUtilityRow">
+                <button type="button" class="filter-chip" id="jumpToTodayButton"><span data-icon="calendar"></span>Today</button>
+                <button type="button" class="filter-chip" id="jumpToNextClassButton"><span data-icon="target"></span>Next class</button>
+                <button type="button" class="filter-chip" id="toggleMoreTools" aria-expanded="false" aria-controls="agendaOverflowRow"><span data-icon="more"></span>More</button>
+              </div>
+              <div class="filter-chips week-tool-overflow" id="agendaOverflowRow" hidden>
+                <button type="button" class="filter-chip" id="toggleWeekView"><span data-icon="grid"></span>Week view</button>
+                <button type="button" class="filter-chip" id="toggleCompletedButton">Show completed</button>
+                <button type="button" class="filter-chip" id="toggleCourseFilter"><span data-icon="spark"></span>Courses</button>
+                <button type="button" class="filter-chip" id="shareScheduleButton"><span data-icon="share"></span>Share</button>
+              </div>
+            </div>
+            <div class="filter-chips week-course-row" id="agendaCourseRow"></div>
+
+            <div class="day-focus" id="dayFocus">
+              <div class="schedule-list" id="premiumTimeline"></div>
+            </div>
+            <div class="week-grid" id="weekGridView" hidden></div>
+            <div class="week-glance" id="weekGlanceView" hidden></div>
+          </article>
+        </section>
+
+        <section class="planner-view" data-planner-view="courses">
+          <div id="courseOverview"></div>
+        </section>
+
+        <section class="planner-view" data-planner-view="faculty">
+          <div id="facultyDirectory"></div>
+        </section>
+
+        <dialog id="monthPickerDialog" class="month-picker-dialog">
+          <article class="panel month-view-panel">
+            <div class="month-dialog-topline">
+              <button type="button" class="today-button" id="todayButton"><span data-icon="target"></span>Today</button>
+              <button type="button" class="icon-button" id="closeMonthPicker" aria-label="Close" autofocus><span data-icon="close"></span></button>
+            </div>
+            <div class="calendar-head">
+              <button class="icon-button week-nav-arrow" id="prevMonth" aria-label="Previous month"><span data-icon="chevron-left"></span></button>
+              <div class="calendar-head-title">
+                <button type="button" class="calendar-title-jump" id="calendarTitleJump" aria-label="Jump to a month"><h2 id="calendarTitle">August 2026</h2></button>
+                <input type="month" id="monthJumpInput" class="month-jump-input" aria-hidden="true" tabindex="-1">
+              </div>
+              <button class="icon-button week-nav-arrow" id="nextMonth" aria-label="Next month"><span data-icon="chevron-right"></span></button>
+            </div>
+            <div class="weekday-row"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span class="weekend">Sat</span><span class="weekend">Sun</span></div>
+            <div class="calendar-grid" id="calendarGrid"></div>
+            <div class="month-key" id="monthKey"></div>
+          </article>
+        </dialog>
+
+      </section>
+
+
+
+      <section class="page" id="campusPage" data-page="campus">
+        <div class="page-heading">
+          <div><p class="overline">CAMPUS</p><h1>Campus</h1><p class="subtitle">Bus timings and today's mess menu.</p></div>
+        </div>
+        <div class="subtabs">
+          <button class="subtab active" data-campus-tab="bus"><span data-icon="bus"></span>Bus</button>
+          <button class="subtab" data-campus-tab="mess"><span data-icon="meal"></span>Mess</button>
+        </div>
+
+        <section class="campus-view active" data-campus-view="bus">
+          <div class="bus-columns">
+          <div class="bus-col-plan">
+          <article class="panel route-planner">
+            <div class="panel-heading"><div><p class="overline">PLAN A ROUTE</p><h2>Where are you going?</h2></div></div>
+            <div class="route-select-grid">
+              <label><span>From</span><select id="busFrom"></select></label>
+              <button class="swap-route-button" id="swapBusRoute" aria-label="Reverse journey"><span data-icon="swap"></span><span class="swap-label">Reverse journey</span></button>
+              <label><span>To</span><select id="busTo"></select></label>
+            </div>
+            <div class="filter-chips" id="busFilterChips"></div>
+          </article>
+
+          <article class="next-bus-card">
+            <p class="overline light">NEXT DEPARTURE</p>
+            <div class="next-bus-head">
+              <div class="next-bus-time" id="nextBusTime">—</div>
+              <button type="button" class="leaving-soon-toggle" id="leavingSoonToggle" aria-label="Remind me when it's time to leave"><span data-icon="bell"></span></button>
+            </div>
+            <div class="gate-tags" id="nextBusGateTags"></div>
+            <h2 id="nextBusRoute">Choose a route</h2>
+            <p id="nextBusMeta">Direct services only</p>
+            <p class="next-bus-origin-note" id="nextBusOriginNote" hidden></p>
+            <p class="next-bus-gap" id="nextBusGap" hidden></p>
+            <button type="button" class="bus-class-catch" id="busClassCatch" hidden></button>
+            <div class="route-visual" id="nextBusVisual"></div>
+            <div class="countdown-box">
+              <div class="countdown-ring" id="countdownRing">
+                <svg viewBox="0 0 44 44" aria-hidden="true">
+                  <circle class="ring-track" cx="22" cy="22" r="18"></circle>
+                  <circle class="ring-fill" id="countdownRingFill" cx="22" cy="22" r="18"></circle>
+                </svg>
+              </div>
+              <div class="countdown-copy"><span>Leaves in</span><strong id="nextBusCountdown">—</strong></div>
+            </div>
+          </article>
+          </div>
+
+          <div class="bus-col-board">
+          <article class="panel">
+            <div class="panel-heading"><div><p class="overline">DEPARTURES</p><h2 id="busBoardRoute">Today</h2></div></div>
+            <div id="busSpecialNotice"></div>
+            <div class="board-list" id="upcomingBuses"></div>
+            <button class="secondary-button small board-earlier-toggle" type="button" id="toggleFullBus">Hide earlier</button>
+            <div class="board-list collapsed" id="fullBusList"></div>
+            <div class="bus-last-run" id="busLastRun" hidden></div>
+          </article>
+          </div>
+          </div>
+        </section>
+
+        <section class="campus-view" data-campus-view="mess">
+          <article class="panel mess-shell">
+            <div class="panel-heading"><div><p class="overline">MESS MENU</p><h2 id="messDayTitle">Today</h2><p class="mess-vintage" id="messVintage" hidden></p></div><button class="secondary-button small" type="button" id="toggleMessView">Week menu</button></div>
+            <div class="day-pills" id="messDayPills"></div>
+            <div class="mess-columns" id="messDayView">
+              <div class="mess-rail">
+                <p class="mess-now-line" id="messNowLine"></p>
+                <div class="meal-tabs" id="mealTabs">
+                  <button class="meal-tab active" data-meal="breakfast"><span data-icon="sunrise"></span><span class="mt-copy"><b>Breakfast</b><small class="mt-dish"></small></span></button>
+                  <button class="meal-tab" data-meal="lunch"><span data-icon="meal"></span><span class="mt-copy"><b>Lunch</b><small class="mt-dish"></small></span></button>
+                  <button class="meal-tab" data-meal="dinner"><span data-icon="moon"></span><span class="mt-copy"><b>Dinner</b><small class="mt-dish"></small></span></button>
+                </div>
+                <p class="menu-note">Menu is tentative and may change with market availability.</p>
+              </div>
+              <div id="messMenu" class="meal-showcase"></div>
+            </div>
+            <div class="mess-week-grid" id="messWeekGrid" hidden></div>
+          </article>
+        </section>
+      </section>
+
+      <section class="page" id="attendancePage" data-page="attendance">
+        <div class="page-heading"><div><p class="overline">ATTENDANCE</p><h1>Attendance</h1><p class="subtitle">Which classes you were in.</p></div></div>
+        <article class="panel"><div id="attendanceSummary"></div></article>
+        <article class="panel"><div id="attendanceLog"></div></article>
+      </section>
+
+      <section class="page" id="profilePage" data-page="profile">
+        <div class="page-heading"><div><p class="overline">PROFILE</p><h1>Profile</h1><p class="subtitle">Your courses and settings.</p></div></div>
+        <div class="profile-layout">
+          <section class="identity-hero">
+            <div class="identity-hero-main">
+              <div class="avatar-disc" id="profileAvatarDisc"></div>
+              <div class="avatar-info">
+                <div id="stubName">Student</div>
+                <span id="stubSection">Term IV</span>
+              </div>
+            </div>
+            <div class="identity-hero-term">
+              <span class="term-ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="ring-track" cx="32" cy="32" r="26"></circle><circle class="ring-fill" id="termRingFill" cx="32" cy="32" r="26"></circle></svg><b id="termRingDays">—</b></span>
+              <div class="term-ring-meta"><strong id="termRingLabel">— days left</strong><span id="termRingSub">—% of term complete</span></div>
+            </div>
+          </section>
+
+          <div class="subtabs" id="profileTabs">
+            <button class="subtab active" data-profile-tab="settings"><span data-icon="profile"></span>Settings</button>
+            <button class="subtab" data-profile-tab="insights"><span data-icon="spark"></span>Insights</button>
+          </div>
+
+          <section class="profile-view active" data-profile-view="settings">
+            <article class="panel gcal-hero" id="gcalHero">
+              <div class="gcal-hero-top">
+                <span class="gcal-hero-icon" data-icon="gcal"></span>
+                <div class="gcal-hero-head">
+                  <p class="overline">YOUR SCHEDULE</p>
+                  <h2 id="gcalHeroTitle">Connect Google Calendar</h2>
+                </div>
+              </div>
+              <p class="gcal-hero-status" id="gcalStatus"></p>
+              <p class="gcal-hero-copy" id="gcalHeroCopy">Your class invites live in your IIMK calendar. Connect it once and the planner follows your own electives &mdash; including any change the institute makes later.</p>
+              <ol class="gcal-steps" id="gcalSteps">
+                <li><span>Tap <b>Connect</b> below and choose your <b>@iimk.ac.in</b> account.</span></li>
+                <li><span>Allow BL07 to read your calendar. Nothing is written to it.</span></li>
+                <li><span>Your sessions replace the built-in timetable from then on.</span></li>
+              </ol>
+              <div class="gcal-hero-actions">
+                <span id="gcalDisconnected"><button class="primary-button gcal-connect" id="connectGcal"><span data-icon="gcal"></span>Connect Google Calendar</button></span>
+                <span id="gcalConnected" hidden><button class="secondary-button gcal-refresh" id="refreshGcal"><span data-icon="refresh"></span>Refresh</button><button type="button" class="gcal-disconnect" id="disconnectGcal">Disconnect</button></span>
+              </div>
+            </article>
+
+            <article class="panel">
+              <form id="profileForm" class="profile-form">
+                <label><span>Name</span><input id="profileName" type="text" required></label>
+                <div class="selected-electives-card"><span>Your electives this term</span><div id="selectedElectiveChips" class="selected-elective-chips"></div></div>
+                <div class="field"><span class="field-label">Appearance</span>
+                  <div class="seg-control" id="profileThemeSeg" data-value="system">
+                    <button type="button" class="seg-opt active" data-value="system">Device</button>
+                    <button type="button" class="seg-opt" data-value="dark">Dark</button>
+                    <button type="button" class="seg-opt" data-value="light">Light</button>
+                  </div>
+                </div>
+                <div class="accent-picker-field">
+                  <div class="accent-picker-label-row"><span>Accent color</span><button type="button" class="accent-reset-button" id="resetAccentButton">Reset to default</button></div>
+                  <div class="accent-swatches" id="accentSwatches"></div>
+                  <div class="accent-preview" id="accentPreview"><span class="accent-preview-tag">PREVIEW</span><strong>Accent colour</strong></div>
+                </div>
+                <button class="primary-button" type="submit">Save profile</button>
+              </form>
+            </article>
+
+            <article class="panel settings-footer">
+              <div class="settings-row"><div><strong>Local app data</strong><p>Your name, attendance marks and settings stay on this device.</p></div><button class="danger-button" id="resetData">Reset</button></div>
+              <div class="settings-row"><div><strong>New design</strong><p>Your marks and settings are the same in both.</p></div><button class="primary-button small" type="button" onclick="localStorage.removeItem('classbl07-design');location.replace('../')">Switch back</button></div>
+            </article>
+            <article class="panel share-compact">
+              <div class="share-compact-main">
+                <span class="share-compact-icon" data-icon="share"></span>
+                <div class="share-compact-copy">
+                  <strong>Share BL07 with a classmate</strong>
+                  <span id="shareAppUrl">&mdash;</span>
+                </div>
+              </div>
+              <div class="share-compact-actions">
+                <button type="button" class="primary-button small" id="shareAppLink">Share link</button>
+                <button type="button" class="secondary-button small" id="copyAppLink">Copy</button>
+                <button type="button" class="secondary-button small" id="installAppBtn" hidden>Install</button>
+              </div>
+              <p class="share-app-installed" id="installedNote" hidden>Running as an installed app.</p>
+              <details class="install-help">
+                <summary>How to install it as an app</summary>
+                <div class="install-help-body">
+                  <div class="install-step"><b>iPhone / iPad</b><span>Open the link in <em>Safari</em> &rarr; Share &rarr; <em>Add to Home Screen</em>. Chrome on iOS cannot do this.</span></div>
+                  <div class="install-step"><b>Android</b><span>Chrome &rarr; menu (&#8942;) &rarr; <em>Install app</em>.</span></div>
+                  <div class="install-step"><b>Computer</b><span>Chrome or Edge show an install icon in the address bar.</span></div>
+                </div>
+              </details>
+            </article>
+          </section>
+
+          <section class="profile-view" data-profile-view="insights">
+            <p class="profile-insight" id="profileInsight" hidden></p>
+
+
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Primary navigation">
+      <button class="nav-item active" data-page-target="home"><span data-icon="home"></span><b>Home</b></button>
+      <button class="nav-item" data-page-target="calendar"><span data-icon="calendar"></span><b>Planner</b></button>
+      <button class="nav-item" data-page-target="campus"><span data-icon="campus"></span><b>Campus</b></button>
+      <button class="nav-item" data-page-target="attendance"><span data-icon="check"></span><b>Attend</b></button>
+      <button class="nav-item" data-page-target="profile"><span data-icon="profile"></span><b>Profile</b></button>
+    </nav>
+  </div>
+
+  <aside class="notification-drawer" id="notificationDrawer" aria-hidden="true">
+    <div class="notification-backdrop" id="notificationBackdrop"></div>
+    <div class="notification-panel">
+      <div class="notification-head">
+        <div><p class="overline">UPDATES</p><h2>Notifications</h2></div>
+        <button class="icon-button" id="closeNotifications"><span data-icon="close"></span></button>
+      </div>
+      <div class="notification-actions">
+        <button class="secondary-button" id="markNotificationsRead">Mark all as read</button>
+        <button class="danger-button" id="clearNotifications">Clear all</button>
+      </div>
+      <div id="notificationList" class="notification-list"></div>
+    </div>
+  </aside>
+
+  
+
+  <dialog id="shortcutDialog"><div class="dialog-card shortcut-card"><div class="dialog-head"><div><p class="overline">KEYBOARD</p><h2>Shortcuts</h2></div><button class="icon-button" id="closeShortcutDialog"><span data-icon="close"></span></button></div><div class="shortcut-grid"><span><kbd>H</kbd><b>Home</b></span><span><kbd>C</kbd><b>Campus</b></span><span><kbd>P</kbd><b>Planner</b></span><span><kbd>R</kbd><b>Refresh</b></span><span><kbd>N</kbd><b>Notifications</b></span><span><kbd>?</kbd><b>Shortcut help</b></span></div></div></dialog>
+
+  <dialog id="shareScheduleDialog">
+    <div class="dialog-card share-schedule-card">
+      <div class="dialog-head">
+        <div><p class="overline">SHARE</p><h2>Share schedule</h2></div>
+        <button class="icon-button dialog-close" id="closeShareSchedule" aria-label="Close"><span data-icon="close"></span></button>
+      </div>
+      <p class="share-section-label">What to share</p>
+      <div class="share-range-chips" id="shareRangeChips">
+        <button type="button" class="filter-chip active" data-range="today">Today</button>
+        <button type="button" class="filter-chip" data-range="week">This week</button>
+        <button type="button" class="filter-chip" data-range="nextWeek">Next week</button>
+        <button type="button" class="filter-chip" data-range="day">Pick a day…</button>
+      </div>
+      <input type="date" id="sharePickDate" class="share-date-input" hidden>
+      <p class="share-range-summary" id="shareRangeSummary"></p>
+      <button type="button" class="share-option" id="shareAsTextOption">
+        <span class="share-option-icon"><span data-icon="share"></span></span>
+        <span class="share-option-text"><strong>Share as text</strong><small>WhatsApp, Notes, or copy</small></span>
+        <span data-icon="chevron-right"></span>
+      </button>
+      <button type="button" class="share-option" id="downloadImageOption">
+        <span class="share-option-icon"><span data-icon="calendar"></span></span>
+        <span class="share-option-text"><strong>Download as image</strong><small>PNG · classes, exams &amp; free slots</small></span>
+        <span data-icon="download"></span>
+      </button>
+      <button type="button" class="share-option" id="downloadIcsOption">
+        <span class="share-option-icon"><span data-icon="calendar"></span></span>
+        <span class="share-option-text"><strong>Add to calendar</strong><small>.ics · opens in Apple, Google or Outlook</small></span>
+        <span data-icon="download"></span>
+      </button>
+    </div>
+  </dialog>
+
+  
+
+  <dialog id="classActionDialog" class="class-action-dialog">
+    <section class="class-action-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="class-action-head">
+        <div>
+          <span class="sheet-code" id="sheetClassCode">CLASS</span>
+          <h2 id="sheetClassTitle">Class details</h2>
+          <p id="sheetClassMeta"></p>
+        </div>
+        <button type="button" class="icon-button sheet-close" id="closeClassAction" aria-label="Close class details"><span data-icon="close"></span></button>
+      </header>
+      
+      <div class="class-action-grid" id="sheetActionGrid">
+        
+        
+        <button type="button" class="class-action" id="sheetAddCalendar"><span data-icon="calendar"></span><b>Add to Calendar</b><small>Downloads a calendar file for this class</small></button>
+      </div>
+    </section>
+  </dialog>
+
+  
+
+
+  <dialog id="onboardingDialog" class="onboarding-dialog">
+    <form id="onboardingForm" class="dialog-card onboarding-card">
+      <section class="onboarding-step active">
+        <p class="overline">WELCOME TO BL07</p>
+        <h2>Welcome aboard</h2>
+        <p class="onboarding-copy">Your Term IV timetable is already in the app. Add your name so the schedule reads like yours — you can change it later from Profile.</p>
+
+        <label class="onboarding-name-field">
+          <span>Your name</span>
+          <input id="onboardingName" type="text" autocomplete="name" maxlength="60" placeholder="Enter your name" required>
+        </label>
+
+        <button type="submit" class="primary-button full-width">Open my schedule</button>
+      </section>
+    </form>
+  </dialog>
+
+  <script src="../campus-data.js?v=20260928-nova220"></script>
+  <script src="../staff-bus-data.js?v=20260928-nova220"></script>
+  <script src="../exam-data.js?v=20260928-nova220"></script>
+  <script src="../term4-data.js?v=20260928-nova220"></script>
+  <script src="app.js?v=20260928-nova220"></script>
+  <script src="polish.js?v=20260928-nova220"></script>
+</body>
+</html>
