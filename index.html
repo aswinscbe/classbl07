@@ -21,7 +21,7 @@
     (function(){var f=new URLSearchParams(location.search).get("sky"),h=new Date(),m=(h.getUTCHours()*60+h.getUTCMinutes()+330)%1440;
       document.documentElement.dataset.sky=/^(morning|afternoon|evening|night)$/.test(f||"")?f:m>=300&&m<660?"morning":m>=660&&m<1020?"afternoon":m>=1020&&m<1140?"evening":"night"})();
   </script>
-  <link rel="stylesheet" href="app.css?v=310">
+  <link rel="stylesheet" href="app.css?v=320">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -53,6 +53,7 @@
     <section class="tab" id="tab-bus" aria-label="Bus">
       <header class="hero"><h1>Bus</h1><button class="av" aria-label="Your profile"></button><div id="busTop"></div></header>
       <div class="sheet"><div id="road"></div><div id="busBody"></div></div>
+      <div id="busBar" role="group" aria-label="Route and day"></div>
     </section>
   </main>
 
@@ -66,6 +67,6 @@
   <script src="staff-bus-data.js?v=20260928-nova220"></script>
   <script src="exam-data.js?v=20260928-nova220"></script>
   <script src="term4-data.js?v=20260928-nova220"></script>
-  <script src="app.js?v=310"></script>
+  <script src="app.js?v=320"></script>
 </body>
 </html>
